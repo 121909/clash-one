@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { toast } from '@/lib/toast'
-import { ChevronDown, Copy, Info, Loader2, RefreshCw, RotateCcw, Save } from 'lucide-vue-next'
+import { Check, ChevronDown, Copy, Info, Loader2, RefreshCw, RotateCcw, Save } from 'lucide-vue-next'
 import AccountSettings from '@/components/AccountSettings.vue'
 import ResourceUpdates from '@/components/ResourceUpdates.vue'
 import Button from '@/components/ui/Button.vue'
@@ -17,7 +17,10 @@ const saving = ref(false)
 const reloading = ref(false)
 const restarting = ref(false)
 const maintaining = ref(false)
+const copied = ref(false)
 const portError = ref('')
+const savedSnapshot = ref('')
+let copyTimer: ReturnType<typeof setTimeout> | null = null
 
 const form = reactive<Settings>({
   mixedPort: 7890,
@@ -43,10 +46,17 @@ const proxyEnvSnippet = computed(
     `HTTPS_PROXY=http://${hostIp.value}:${form.mixedPort}\nHTTP_PROXY=http://${hostIp.value}:${form.mixedPort}\nNO_PROXY=localhost,127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`
 )
 
+const formKeys: Array<keyof Settings> = ['mixedPort', 'allowLan', 'ipv6', 'logLevel', 'tunEnable', 'tcpConcurrent', 'fakeIp']
+function snapshotForm() {
+  return JSON.stringify(formKeys.map((k) => form[k]))
+}
+const hasUnsavedChanges = computed(() => savedSnapshot.value !== '' && snapshotForm() !== savedSnapshot.value)
+
 async function load() {
   try {
     const s = await api.getSettings()
     Object.assign(form, s)
+    savedSnapshot.value = snapshotForm()
   } catch (e: any) {
     toast.error('读取设置失败', { description: e.message })
   }
@@ -63,6 +73,7 @@ async function save() {
   try {
     const res = await api.updateSettings({ ...form })
     Object.assign(form, res.settings)
+    savedSnapshot.value = snapshotForm()
     if (res.reloadOk) {
       toast.success('设置已保存并热重载生效')
     } else {
@@ -109,34 +120,57 @@ async function restartCore() {
 async function copyEnv() {
   try {
     await navigator.clipboard.writeText(proxyEnvSnippet.value)
+    copied.value = true
+    if (copyTimer) clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => { copied.value = false }, 1500)
     toast.success('已复制容器通用代理环境变量')
   } catch {
     toast.error('复制失败，请手动选中复制')
   }
 }
 
-onMounted(load)
+function onKeydown(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault()
+    if (!saving.value && !maintaining.value) void save()
+  }
+}
+
+onMounted(() => {
+  load()
+  window.addEventListener('keydown', onKeydown)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
+  if (copyTimer) clearTimeout(copyTimer)
+})
 </script>
 
 <template>
-  <div class="space-y-6 max-w-4xl">
+  <div class="space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-bold tracking-tight">系统与内核设置</h1>
         <p class="text-sm text-muted-foreground mt-0.5">修改端口、局域网共享、TUN 透明代理与 Geo 数据维护</p>
       </div>
-      <Button :disabled="saving || maintaining" @click="save">
+      <Button :disabled="saving || maintaining" @click="save" class="relative">
         <Loader2 v-if="saving" class="h-4 w-4 animate-spin" />
         <Save v-else class="h-4 w-4" />
         保存并应用
+        <span
+          v-if="hasUnsavedChanges && !saving"
+          class="absolute -right-1 -top-1 flex h-2.5 w-2.5"
+          title="有未保存的更改"
+        >
+          <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
+          <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-background" />
+        </span>
       </Button>
     </div>
 
-    <!-- Account & Password -->
-    <AccountSettings />
-
-    <!-- Network Settings -->
-    <Card class="p-5 space-y-4">
+    <div class="grid gap-5 xl:grid-cols-2 xl:items-start">
+      <!-- Network Settings -->
+      <Card class="p-5 space-y-4">
       <h2 class="font-semibold text-base">代理与网络</h2>
       <div class="grid gap-4 sm:grid-cols-2">
         <div class="space-y-1.5">
@@ -176,35 +210,35 @@ onMounted(load)
       </div>
 
       <div class="divide-y divide-border pt-2">
-        <div class="flex items-center justify-between py-3">
+        <div class="flex items-center justify-between gap-4 -mx-2 rounded-lg px-2 py-3 transition-colors hover:bg-muted/30">
           <div>
             <div class="text-sm font-medium">允许局域网设备连接 (allow-lan)</div>
             <div class="text-xs text-muted-foreground">开启后同局域网的电脑、手机或其他 Docker 容器均可使用代理</div>
           </div>
           <Switch v-model="form.allowLan" />
         </div>
-        <div class="flex items-center justify-between py-3">
+        <div class="flex items-center justify-between gap-4 -mx-2 rounded-lg px-2 py-3 transition-colors hover:bg-muted/30">
           <div>
             <div class="text-sm font-medium">启用 TUN 模式（透明网关）</div>
             <div class="text-xs text-muted-foreground">需在 docker-compose 中启用 cap_add: NET_ADMIN 并挂载 /dev/net/tun</div>
           </div>
           <Switch v-model="form.tunEnable" />
         </div>
-        <div class="flex items-center justify-between py-3">
+        <div class="flex items-center justify-between gap-4 -mx-2 rounded-lg px-2 py-3 transition-colors hover:bg-muted/30">
           <div>
             <div class="text-sm font-medium">启用 Fake-IP DNS</div>
             <div class="text-xs text-muted-foreground">降低 DNS 解析延迟并提升分流准确性</div>
           </div>
           <Switch v-model="form.fakeIp" />
         </div>
-        <div class="flex items-center justify-between py-3">
+        <div class="flex items-center justify-between gap-4 -mx-2 rounded-lg px-2 py-3 transition-colors hover:bg-muted/30">
           <div>
             <div class="text-sm font-medium">TCP 并发连接 (tcp-concurrent)</div>
             <div class="text-xs text-muted-foreground">多 IP 并发握手以加快连接建立</div>
           </div>
           <Switch v-model="form.tcpConcurrent" />
         </div>
-        <div class="flex items-center justify-between py-3">
+        <div class="flex items-center justify-between gap-4 -mx-2 rounded-lg px-2 py-3 transition-colors hover:bg-muted/30">
           <div>
             <div class="text-sm font-medium">启用 IPv6</div>
             <div class="text-xs text-muted-foreground">无 IPv6 代理环境建议关闭以减少连接超时</div>
@@ -214,8 +248,13 @@ onMounted(load)
       </div>
     </Card>
 
-    <!-- Core Maintenance & Version Info -->
-    <Card class="p-5 space-y-4">
+      <!-- Right Column: Account, Core, Updates, Docker Helper -->
+      <div class="space-y-5">
+        <!-- Account & Password -->
+        <AccountSettings />
+
+        <!-- Core Maintenance & Version Info -->
+        <Card class="p-5 space-y-4">
       <div class="flex items-center justify-between gap-2">
         <h2 class="font-semibold text-base flex items-center gap-2">
           <Info class="h-4 w-4 text-muted-foreground" />
@@ -232,7 +271,7 @@ onMounted(load)
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3.5 py-2.5">
           <span class="text-xs text-muted-foreground">软件版本</span>
-          <span class="font-mono text-sm font-semibold">Clash One {{ props.status?.appVersion || 'v1.5.2' }}</span>
+          <span class="font-mono text-sm font-semibold">Clash One {{ props.status?.appVersion || 'v1.5.3' }}</span>
         </div>
         <div class="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3.5 py-2.5">
           <span class="text-xs text-muted-foreground">Mihomo 内核版本</span>
@@ -269,11 +308,14 @@ onMounted(load)
           <p class="text-xs text-muted-foreground mt-0.5">可直接复制到其他容器的环境变量中走本服务代理</p>
         </div>
         <Button variant="outline" size="sm" @click="copyEnv">
-          <Copy class="h-3.5 w-3.5" />
+          <Check v-if="copied" class="h-3.5 w-3.5 text-emerald-500" />
+          <Copy v-else class="h-3.5 w-3.5" />
           一键复制
         </Button>
       </div>
       <pre class="rounded-lg border border-border bg-muted/40 p-3 text-xs font-mono overflow-x-auto">{{ proxyEnvSnippet }}</pre>
     </Card>
+      </div>
+    </div>
   </div>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { ChevronDown, Pause, Play, Trash2 } from 'lucide-vue-next'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { ChevronDown, Pause, Play, Search, Trash2, X } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -15,7 +15,16 @@ interface LogEntry {
 const logs = ref<LogEntry[]>([])
 const level = ref('info')
 const paused = ref(false)
+const search = ref('')
 let ws: WebSocket | null = null
+
+const filteredLogs = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  if (!q) return logs.value
+  return logs.value.filter(
+    (l) => l.payload.toLowerCase().includes(q) || l.type.toLowerCase().includes(q)
+  )
+})
 
 function connect() {
   ws?.close()
@@ -53,7 +62,25 @@ onUnmounted(() => ws?.close())
         <h1 class="text-2xl font-bold tracking-tight">内核实时日志</h1>
         <p class="text-sm text-muted-foreground mt-0.5">实时查看 mihomo 路由命中、DNS 解析与异常信息</p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="relative">
+          <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            v-model="search"
+            type="text"
+            placeholder="过滤日志关键词..."
+            class="h-8 w-44 rounded-lg border border-input bg-background pl-8 pr-7 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          <button
+            v-if="search"
+            type="button"
+            aria-label="清空搜索"
+            @click="search = ''"
+            class="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+          >
+            <X class="h-3.5 w-3.5" />
+          </button>
+        </div>
         <div class="relative">
           <select
             v-model="level"
@@ -71,17 +98,23 @@ onUnmounted(() => ws?.close())
           <Pause v-else class="h-3.5 w-3.5" />
           {{ paused ? '继续' : '暂停' }}
         </Button>
-        <Button variant="outline" size="sm" @click="logs = []">
+        <Button variant="outline" size="sm" :disabled="logs.length === 0" @click="logs = []">
           <Trash2 class="h-3.5 w-3.5" />
           清空
         </Button>
       </div>
     </div>
 
-    <Card class="p-3 font-mono text-xs space-y-1.5 max-h-[70vh] overflow-y-auto bg-muted/20">
-      <div v-if="logs.length === 0" class="py-12 text-center text-muted-foreground">等待内核日志输出...</div>
-      <div v-for="(l, idx) in logs" :key="idx" class="flex items-start gap-2.5 leading-relaxed">
-        <span class="text-muted-foreground shrink-0">{{ l.time }}</span>
+    <Card class="p-2.5 font-mono text-xs space-y-0.5 max-h-[70vh] overflow-y-auto bg-muted/20">
+      <div v-if="filteredLogs.length === 0" class="py-12 text-center text-muted-foreground">
+        {{ logs.length === 0 ? '等待内核日志输出...' : '没有匹配的日志记录' }}
+      </div>
+      <div
+        v-for="(l, idx) in filteredLogs"
+        :key="idx"
+        class="flex items-start gap-2.5 rounded px-2 py-1 leading-relaxed transition-colors hover:bg-muted/50"
+      >
+        <span class="text-muted-foreground shrink-0 tabular-nums">{{ l.time }}</span>
         <Badge :variant="levelVariant(l.type)" class="shrink-0 uppercase text-[10px]">{{ l.type }}</Badge>
         <span class="break-all">{{ l.payload }}</span>
       </div>

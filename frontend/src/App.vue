@@ -201,8 +201,8 @@ onUnmounted(() => window.removeEventListener('session-expired', expire))
       @logout="handleLogout"
     />
 
-    <main class="min-w-0 flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8">
-      <div class="mx-auto max-w-7xl">
+    <main class="min-w-0 flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6">
+      <div :key="activeTab" class="view-enter w-full">
         <OverviewView v-if="activeTab === 'overview' && authenticated && status" :status="status"
           @changed="loadStatus" />
         <ProxiesView v-else-if="activeTab === 'proxies'" :current-mode="status?.settings.mode" @mode-changed="loadStatus" />

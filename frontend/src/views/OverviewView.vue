@@ -145,9 +145,15 @@ const masked = computed(() => {
       <span v-if="disconnected" class="text-xs text-amber-500">统计暂时不可用，正在重试</span>
     </header>
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Card v-for="(stat, i) in stats" :key="stat.label" class="p-3 sm:p-5">
-        <div class="flex items-center gap-2 text-xs text-muted-foreground">
-          <component :is="stat.icon" class="size-4" :class="i === 1 ? 'text-emerald-500' : 'text-primary'" />{{ stat.label }}
+      <Card v-for="(stat, i) in stats" :key="stat.label" class="p-3.5 sm:p-5 transition-colors hover:border-primary/30">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-muted-foreground">{{ stat.label }}</span>
+          <span
+            class="flex size-7 shrink-0 items-center justify-center rounded-lg"
+            :class="i === 1 ? 'bg-emerald-500/10 text-emerald-500' : 'bg-primary/10 text-primary'"
+          >
+            <component :is="stat.icon" class="size-3.5" />
+          </span>
         </div>
         <p class="mt-3 text-lg font-semibold tabular-nums tracking-tight sm:text-2xl">{{ stat.value }}</p>
       </Card>
@@ -255,6 +261,15 @@ const masked = computed(() => {
           <span class="font-medium">{{ [exit.country,exit.city || exit.region].filter(Boolean).join(' · ') }}</span>
           <span class="break-words text-muted-foreground">{{ exit.isp || '未知运营商' }}</span><span class="tabular-nums text-muted-foreground">AS{{ exit.asn || '—' }}</span>
           <span class="text-xs text-muted-foreground">{{ exit.timezone }}</span><span class="text-xs tabular-nums text-muted-foreground">查询于 {{ checked }}</span>
+        </div>
+        <div v-else-if="loading" class="grid grid-cols-2 gap-3">
+          <div class="h-5 w-32 animate-pulse rounded bg-muted" />
+          <div class="h-5 w-24 animate-pulse rounded bg-muted" />
+          <div class="h-4 w-36 animate-pulse rounded bg-muted/70" />
+          <div class="h-4 w-20 animate-pulse rounded bg-muted/70" />
+        </div>
+        <div v-else-if="!failure" class="flex items-center rounded-lg border border-dashed border-border bg-muted/20 px-4 py-5 text-xs text-muted-foreground">
+          点击右上角「查询出口」检测当前代理出口 IP 与归属地
         </div>
         <p v-if="failure" class="text-xs text-amber-600 dark:text-amber-400" role="status">{{ failure }}</p>
       </div>

@@ -63,7 +63,7 @@ onUnmounted(() => ws?.close())
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-bold tracking-tight">活跃连接</h1>
-        <p class="text-sm text-muted-foreground mt-0.5">
+        <p class="text-sm text-muted-foreground tabular-nums mt-0.5">
           共 {{ connections.length }} 条连接 · 累计上传 {{ formatBytes(uploadTotal) }} · 累计下载 {{ formatBytes(downloadTotal) }}
         </p>
       </div>
@@ -89,9 +89,9 @@ onUnmounted(() => ws?.close())
     </div>
 
     <Card class="overflow-hidden">
-      <div class="overflow-x-auto">
+      <div class="max-h-[70vh] overflow-auto">
         <table class="w-full text-left text-xs">
-          <thead class="border-b border-border bg-muted/40 text-muted-foreground">
+          <thead class="sticky top-0 z-10 border-b border-border bg-muted/90 backdrop-blur-xs text-muted-foreground">
             <tr>
               <th class="px-4 py-2.5 font-medium">目标主机</th>
               <th class="px-4 py-2.5 font-medium">类型</th>
@@ -112,10 +112,10 @@ onUnmounted(() => ws?.close())
               <td class="px-4 py-2.5">
                 <Badge variant="secondary">{{ c.metadata?.network?.toUpperCase() }}</Badge>
               </td>
-              <td class="px-4 py-2.5 max-w-[180px] truncate text-muted-foreground">
+              <td class="px-4 py-2.5 max-w-[180px] truncate text-muted-foreground" :title="c.rule + (c.rulePayload ? `(${c.rulePayload})` : '')">
                 {{ c.rule }}{{ c.rulePayload ? `(${c.rulePayload})` : '' }}
               </td>
-              <td class="px-4 py-2.5 max-w-[200px] truncate">
+              <td class="px-4 py-2.5 max-w-[200px] truncate" :title="(c.chains || []).slice().reverse().join(' → ')">
                 {{ (c.chains || []).slice().reverse().join(' → ') }}
               </td>
               <td class="px-4 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">

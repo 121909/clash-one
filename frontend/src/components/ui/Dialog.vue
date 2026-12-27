@@ -10,11 +10,11 @@ const props = defineProps<{ title?: string; description?: string; class?: string
 <template>
   <DialogRoot v-model:open="open">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out" />
+      <DialogOverlay class="dialog-overlay fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
       <DialogContent
         :class="
           cn(
-            'fixed left-1/2 top-1/2 z-50 w-[94vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xl max-h-[88vh] overflow-y-auto focus:outline-none',
+            'dialog-content fixed left-1/2 top-1/2 z-50 w-[94vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xl max-h-[88vh] overflow-y-auto focus:outline-none',
             props.class
           )
         "

@@ -101,7 +101,7 @@ onUnmounted(disconnectTraffic)
     </div>
 
     <!-- Navigation -->
-    <nav class="flex-1 space-y-1 px-3 py-2">
+    <nav class="flex-1 space-y-1 px-2.5 md:px-3 py-2">
       <button
         v-for="item in navItems"
         :key="item.id" :title="item.label" :aria-label="item.label"
@@ -109,7 +109,7 @@ onUnmounted(disconnectTraffic)
         @click="emit('update:activeTab', item.id)"
         :class="
           cn(
-            'flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-all cursor-pointer',
+            'flex w-full items-center justify-center md:justify-between rounded-lg px-2.5 md:px-3 py-2.5 text-sm font-medium transition-all duration-150 cursor-pointer active:scale-[0.98]',
             activeTab === item.id
               ? 'bg-primary text-primary-foreground shadow-xs'
               : 'text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -117,14 +117,14 @@ onUnmounted(disconnectTraffic)
         "
       >
         <span class="flex items-center gap-3">
-          <component :is="item.icon" class="h-4 w-4" />
+          <component :is="item.icon" class="h-4 w-4 shrink-0" />
           <span class="hidden md:inline">{{ item.label }}</span>
         </span>
         <span
           v-if="item.id === 'profiles' && status?.profileCount"
           :class="
             cn(
-              'hidden md:inline rounded-full px-1.5 py-0.5 text-[11px] leading-none',
+              'hidden md:inline rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums',
               activeTab === item.id ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-muted text-muted-foreground'
             )
           "
@@ -137,25 +137,25 @@ onUnmounted(disconnectTraffic)
     <!-- Realtime Traffic -->
     <div v-if="activeTab !== 'overview'" class="hidden md:block mx-3 mb-3 rounded-xl border border-border bg-background/70 p-3 space-y-1.5">
       <div class="flex items-center justify-between text-xs">
-        <span class="flex items-center gap-1 text-muted-foreground">
+        <span class="flex items-center gap-1.5 text-muted-foreground">
           <ArrowUp class="h-3.5 w-3.5 text-sky-500" /> 上传
         </span>
-        <span class="font-mono font-medium">{{ formatBytes(upSpeed) }}/s</span>
+        <span class="font-mono font-medium tabular-nums">{{ formatBytes(upSpeed) }}/s</span>
       </div>
       <div class="flex items-center justify-between text-xs">
-        <span class="flex items-center gap-1 text-muted-foreground">
+        <span class="flex items-center gap-1.5 text-muted-foreground">
           <ArrowDown class="h-3.5 w-3.5 text-emerald-500" /> 下载
         </span>
-        <span class="font-mono font-medium">{{ formatBytes(downSpeed) }}/s</span>
+        <span class="font-mono font-medium tabular-nums">{{ formatBytes(downSpeed) }}/s</span>
       </div>
       <div v-if="status?.settings.mixedPort" class="pt-1.5 mt-1.5 border-t border-border flex items-center justify-between text-[11px] text-muted-foreground">
         <span>混合端口</span>
-        <span class="font-mono text-foreground">:{{ status.settings.mixedPort }}</span>
+        <span class="font-mono tabular-nums text-foreground">:{{ status.settings.mixedPort }}</span>
       </div>
     </div>
 
     <!-- Bottom bar -->
-    <div class="flex flex-col md:flex-row items-center justify-between border-t border-border px-4 py-3">
+    <div class="flex flex-col md:flex-row items-center justify-between gap-2 border-t border-border px-3 md:px-4 py-3">
       <button
         type="button"
         @click="emit('toggle-dark')"

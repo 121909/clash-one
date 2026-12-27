@@ -68,16 +68,16 @@ onMounted(loadRules)
       </div>
     </div>
 
-    <Card class="divide-y divide-border overflow-hidden">
+    <Card class="divide-y divide-border overflow-hidden max-h-[70vh] overflow-y-auto">
       <div v-if="filtered.length === 0" class="p-10 text-center text-sm text-muted-foreground">暂无规则数据</div>
       <div
         v-for="(r, idx) in filtered"
         :key="idx"
-        class="flex items-center justify-between gap-3 px-4 py-2.5 text-xs hover:bg-muted/30"
+        class="flex items-center justify-between gap-3 px-4 py-2.5 text-xs transition-colors hover:bg-muted/30"
       >
         <div class="flex items-center gap-2.5 min-w-0">
           <Badge variant="outline" class="shrink-0 font-mono">{{ r.type }}</Badge>
-          <span class="font-mono truncate">{{ r.payload || 'MATCH' }}</span>
+          <span class="font-mono truncate" :title="r.payload || 'MATCH'">{{ r.payload || 'MATCH' }}</span>
         </div>
         <Badge variant="default" class="shrink-0">{{ r.proxy }}</Badge>
       </div>

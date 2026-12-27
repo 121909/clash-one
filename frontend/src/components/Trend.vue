@@ -49,22 +49,43 @@ function hover(e: PointerEvent) {
       <span v-for="n in [4,3,2,1,0]" :key="n">{{ format(max*n/4) }}</span>
     </div>
     <div class="relative" @pointermove="hover" @pointerleave="cursor = undefined">
-      <svg class="h-[140px] w-full" viewBox="0 0 600 140" preserveAspectRatio="none" aria-hidden="true">
-        <path v-for="y in [6,38,70,102,134]" :key="y" :d="'M0 ' + y + 'h600'" stroke="currentColor" stroke-opacity=".24" stroke-dasharray="4 5" />
+      <svg class="h-[140px] w-full overflow-visible" viewBox="0 0 600 140" preserveAspectRatio="none" aria-hidden="true">
+        <path v-for="y in [6,38,70,102,134]" :key="y" :d="'M0 ' + y + 'h600'" stroke="currentColor" stroke-opacity=".2" stroke-dasharray="4 5" />
         <g v-for="(groups,i) in lines" :key="i" :color="i ? '#10b981' : '#3b82f6'">
           <linearGradient :id="id+i" x2="0" y2="1">
-            <stop stop-color="currentColor" stop-opacity=".25" /><stop offset="1" stop-color="currentColor" stop-opacity=".01" />
+            <stop stop-color="currentColor" stop-opacity=".22" /><stop offset="1" stop-color="currentColor" stop-opacity=".01" />
           </linearGradient>
           <g v-for="g in groups" :key="g.start">
             <path :d="g.d + ' V134 H' + g.start + ' Z'" :fill="'url(#'+id+i+')'" />
             <path :d="g.d" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
           </g>
         </g>
+        <line
+          v-if="hovered"
+          :x1="hovered.x" :x2="hovered.x" y1="6" y2="134"
+          stroke="currentColor" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 3"
+          vector-effect="non-scaling-stroke"
+        />
       </svg>
+      <template v-if="hovered">
+        <span
+          class="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-500 ring-2 ring-card"
+          :style="{ left: hovered.x / 6 + '%', top: (134 - hovered.a * 128 / max) + 'px' }"
+        />
+        <span
+          class="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500 ring-2 ring-card"
+          :style="{ left: hovered.x / 6 + '%', top: (134 - hovered.b * 128 / max) + 'px' }"
+        />
+      </template>
       <div class="flex justify-between"><span v-for="n in [2,1,0]" :key="n">{{ now ? time(now - n*duration/2) : '—' }}</span></div>
-      <div v-if="hovered" class="pointer-events-none absolute top-0 z-10 w-max rounded-lg border bg-card p-2 text-xs shadow" :style="{left:hovered.x/6+'%',transform:hovered.x>300?'translateX(-100%)':''}">
-        {{ time(hovered.at) }}<br /><span class="text-blue-500">{{ connections ? 'TCP' : '上传' }} {{ format(hovered.a) }}</span><br />
-        <span class="text-emerald-500">{{ connections ? 'UDP' : '下载' }} {{ format(hovered.b) }}</span>
+      <div
+        v-if="hovered"
+        class="pointer-events-none absolute top-1 z-10 w-max rounded-lg border border-border bg-popover/95 px-2.5 py-1.5 text-xs shadow-md backdrop-blur-xs"
+        :style="{ left: hovered.x / 6 + '%', transform: hovered.x > 300 ? 'translateX(calc(-100% - 8px))' : 'translateX(8px)' }"
+      >
+        <div class="mb-0.5 text-[11px] font-medium text-muted-foreground">{{ time(hovered.at) }}</div>
+        <div class="flex items-center gap-1.5 text-blue-500 font-medium"><span class="size-1.5 rounded-full bg-blue-500" />{{ connections ? 'TCP' : '上传' }} {{ format(hovered.a) }}</div>
+        <div class="flex items-center gap-1.5 text-emerald-500 font-medium"><span class="size-1.5 rounded-full bg-emerald-500" />{{ connections ? 'UDP' : '下载' }} {{ format(hovered.b) }}</div>
       </div>
     </div>
   </div>

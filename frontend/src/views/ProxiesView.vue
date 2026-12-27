@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { toast } from '@/lib/toast'
-import { Check, ChevronDown, ChevronRight, Gauge, RefreshCw, Search, Wifi } from 'lucide-vue-next'
+import { Check, ChevronDown, ChevronRight, Gauge, RefreshCw, Search, Wifi, X } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -138,6 +138,12 @@ function filteredNodes(all: string[]) {
   return all.filter((n) => n.toLowerCase().includes(q))
 }
 
+const visibleGroups = computed(() => {
+  const q = search.value.trim()
+  if (!q) return groups.value
+  return groups.value.filter((g) => filteredNodes(g.all).length > 0)
+})
+
 onMounted(loadProxies)
 </script>
 
@@ -173,13 +179,22 @@ onMounted(loadProxies)
 
         <!-- Search -->
         <div class="relative">
-          <Search class="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+          <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
             v-model="search"
             type="text"
             placeholder="搜索节点..."
-            class="h-8 w-44 rounded-lg border border-input bg-background pl-8 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+            class="h-8 w-44 rounded-lg border border-input bg-background pl-8 pr-7 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
           />
+          <button
+            v-if="search"
+            type="button"
+            aria-label="清空搜索"
+            @click="search = ''"
+            class="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+          >
+            <X class="h-3.5 w-3.5" />
+          </button>
         </div>
 
         <Button variant="outline" size="sm" :disabled="loading" @click="loadProxies">
@@ -195,9 +210,14 @@ onMounted(loadProxies)
       <div class="text-xs mt-1">请先在「配置管理」中添加节点或订阅，并确保 mihomo 内核已启动。</div>
     </Card>
 
+    <Card v-else-if="visibleGroups.length === 0" class="p-10 text-center text-muted-foreground">
+      <Search class="mx-auto h-7 w-7 mb-2.5 opacity-50" />
+      <div class="text-sm font-medium text-foreground">没有匹配的节点</div>
+    </Card>
+
     <!-- Proxy Groups -->
     <div v-else class="space-y-4">
-      <Card v-for="g in groups" :key="g.name" class="overflow-hidden">
+      <Card v-for="g in visibleGroups" :key="g.name" class="overflow-hidden">
         <!-- Group Header -->
         <div
           @click="collapsed[g.name] = !collapsed[g.name]"
@@ -205,12 +225,20 @@ onMounted(loadProxies)
         >
           <div class="flex items-center gap-2.5 min-w-0">
             <component :is="collapsed[g.name] ? ChevronRight : ChevronDown" class="h-4 w-4 text-muted-foreground shrink-0" />
-            <span class="font-semibold text-sm">{{ g.name }}</span>
-            <Badge variant="secondary">{{ g.type }}</Badge>
+            <span class="font-semibold text-sm shrink-0">{{ g.name }}</span>
+            <Badge variant="secondary" class="shrink-0">{{ g.type }}</Badge>
             <span class="text-xs text-muted-foreground truncate">当前：{{ g.now || '-' }}</span>
+            <span
+              v-if="g.now && getDelay(g.now) !== null"
+              :class="cn('hidden sm:inline shrink-0 font-mono text-[11px] font-medium tabular-nums', delayClass(getDelay(g.now)))"
+            >
+              {{ getDelay(g.now) === 0 ? '超时' : getDelay(g.now) + ' ms' }}
+            </span>
           </div>
           <div class="flex items-center gap-2 shrink-0" @click.stop>
-            <span class="text-xs text-muted-foreground">{{ g.all.length }} 项</span>
+            <span class="text-xs text-muted-foreground tabular-nums">
+              {{ search.trim() ? `${filteredNodes(g.all).length} / ${g.all.length}` : `${g.all.length} 项` }}
+            </span>
             <Button variant="outline" size="sm" :disabled="testingGroup[g.name]" @click="testGroup(g.name)">
               <Gauge :class="cn('h-3.5 w-3.5', testingGroup[g.name] && 'animate-spin')" />
               测速
@@ -221,7 +249,7 @@ onMounted(loadProxies)
         <!-- Nodes Grid -->
         <div
           v-if="!collapsed[g.name]"
-          class="grid gap-2.5 border-t border-border bg-muted/20 p-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          class="grid gap-2.5 border-t border-border bg-muted/20 p-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
         >
           <div
             v-for="nodeName in filteredNodes(g.all)"
@@ -255,7 +283,7 @@ onMounted(loadProxies)
               <button
                 type="button"
                 @click.stop="testSingle(nodeName)"
-                :class="cn('font-mono font-medium hover:underline cursor-pointer', delayClass(getDelay(nodeName)))"
+                :class="cn('-mr-1.5 rounded px-1.5 py-0.5 font-mono font-medium tabular-nums transition-colors hover:bg-muted cursor-pointer', delayClass(getDelay(nodeName)))"
               >
                 <span v-if="testingNode[nodeName]">测速中...</span>
                 <span v-else-if="getDelay(nodeName) === null">测速</span>

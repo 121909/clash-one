@@ -302,7 +302,7 @@ onBeforeUnmount(() => {
     :class="
       cn(
         'flex flex-col overflow-hidden rounded-lg border border-[#30363d] bg-[#1e1e1e] text-[#d4d4d4]',
-        fullscreen ? 'h-[calc(92vh-155px)]' : heightClass
+        fullscreen ? 'h-[calc(92dvh-155px)] min-h-60' : [heightClass, 'max-md:max-h-[55dvh]']
       )
     "
   >
@@ -354,7 +354,7 @@ onBeforeUnmount(() => {
         ref="minimapTrackRef"
         title="点击或拖动快速跳转"
         @mousedown.prevent="onMinimapMouseDown"
-        class="relative w-16 shrink-0 select-none border-l border-[#2d2d2d] bg-[#181818] cursor-pointer overflow-hidden"
+        class="relative hidden md:block w-16 shrink-0 select-none border-l border-[#2d2d2d] bg-[#181818] cursor-pointer overflow-hidden"
       >
         <canvas ref="minimapCanvasRef" class="block h-full w-full pointer-events-none" />
         <div

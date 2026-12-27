@@ -544,7 +544,7 @@ onBeforeUnmount(() => {
       <div>
         <h1 class="text-2xl font-bold tracking-tight">配置管理</h1>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 max-md:grid max-md:w-full max-md:grid-cols-3 max-md:[&>button]:gap-1 max-md:[&>button]:px-1">
         <Button variant="outline" size="sm" :disabled="updatingAll" @click="handleRefreshAll">
           <RefreshCw :class="cn('h-4 w-4', updatingAll && 'animate-spin')" />
           全部更新
@@ -561,12 +561,12 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Empty state -->
-    <Card v-if="!loading && profiles.length === 0" class="p-12 text-center border-dashed">
+    <Card v-if="!loading && profiles.length === 0" class="px-3 py-10 md:p-12 text-center border-dashed">
       <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary mb-4">
         <Sparkles class="h-6 w-6" />
       </div>
       <h3 class="text-base font-semibold">暂无配置</h3>
-      <div class="mt-5 flex items-center justify-center gap-3">
+      <div class="mt-5 flex flex-wrap items-center justify-center gap-3">
         <Button variant="secondary" @click="openCreate('local')">
           <ClipboardPaste class="h-4 w-4" />
           添加节点
@@ -785,7 +785,7 @@ onBeforeUnmount(() => {
     >
       <div class="space-y-3.5">
         <!-- Row 1: Type + Name -->
-        <div class="grid gap-3 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1">
             <label class="text-xs font-medium text-muted-foreground">类型</label>
             <div class="relative">
@@ -1024,7 +1024,7 @@ onBeforeUnmount(() => {
           导入后立即启用
           <Switch aria-label="导入后立即启用" v-model="form.activate" />
         </div>
-        <div class="flex justify-end gap-2 pt-1">
+        <div class="flex justify-end gap-2 pt-1 max-md:sticky max-md:-bottom-4 max-md:bg-card max-md:py-3 max-md:[&>button]:h-10">
           <Button variant="outline" @click="modalOpen = false">取消</Button>
           <Button :disabled="submitting" @click="handleSubmit">
             <Loader2 v-if="submitting" class="h-4 w-4 animate-spin" />
@@ -1051,8 +1051,8 @@ onBeforeUnmount(() => {
           />
         </div>
         <p v-if="fileEditorError" class="text-xs text-destructive">{{ fileEditorError }}</p>
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs text-muted-foreground">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="hidden md:inline text-xs text-muted-foreground">
             Tab 缩进 · 保存后自动校验并热重载内核
           </span>
           <div class="flex items-center gap-2">

@@ -127,6 +127,18 @@ func (s *Server) registerRoutes() {
 	distFS, err := fs.Sub(web.DistFS, "dist")
 	if err == nil {
 		fileServer := http.FileServer(http.FS(distFS))
+		// These names stay constant across releases. Revalidate on each visit
+		// and return a real 404 if an installation asset is missing.
+		serveInstallAsset := func(contentType string) http.HandlerFunc {
+			return func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Cache-Control", "no-cache")
+				w.Header().Set("Content-Type", contentType)
+				fileServer.ServeHTTP(w, r)
+			}
+		}
+		s.mux.HandleFunc("GET /manifest.webmanifest", serveInstallAsset("application/manifest+json"))
+		s.mux.HandleFunc("GET /service-worker.js", serveInstallAsset("text/javascript; charset=utf-8"))
+		s.mux.HandleFunc("GET /icons/{name}", serveInstallAsset("image/png"))
 		s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				writeJSON(w, http.StatusNotFound, map[string]any{"error": "API 路由不存在"})

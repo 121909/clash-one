@@ -162,3 +162,25 @@ select.appearance-none::picker-icon {
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in oklch, var(--muted-foreground) 50%, transparent);
 }
+@media (width < 48rem) {
+  .dialog-content {
+    padding: 0 1rem 1rem;
+    max-height: calc(100dvh - max(2rem, env(safe-area-inset-top) * 2, env(safe-area-inset-bottom) * 2));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 4rem;
+  }
+
+  .view-enter h1 { font-size: 1.25rem; }
+  .view-enter > div > :first-child button:not(.absolute) { min-height: 2.5rem; }
+
+  /* Keep transient notifications above the dialog actions. */
+  body:has(.dialog-content) [data-sonner-toaster][data-y-position=bottom] {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  /* Avoid automatic zoom on iOS when focusing form controls. */
+  input:not([type=checkbox], [type=radio]), select, textarea:not([spellcheck=false]) {
+    min-width: 0;
+    font-size: 16px;
+  }
+}

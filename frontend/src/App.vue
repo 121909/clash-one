@@ -41,6 +41,7 @@ function clearFieldErrors() {
 function applyTheme(isDark: boolean) {
   dark.value = isDark
   document.documentElement.classList.toggle('dark', isDark)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#0f1218' : '#f9fafb')
   localStorage.setItem('mv_theme', isDark ? 'dark' : 'light')
 }
 
@@ -136,26 +137,10 @@ onUnmounted(() => window.removeEventListener('session-expired', expire))
 <template>
   <Toaster position="bottom-right" expand :visible-toasts="3" :gap="10" :theme="dark ? 'dark' : 'light'" />
 
-  <div v-if="!authenticated" class="flex min-h-screen items-center justify-center bg-background p-4">
+  <div v-if="!authenticated" class="flex min-h-dvh items-center justify-center bg-background p-4">
     <Card class="w-full max-w-sm p-6 space-y-5">
       <div class="text-center space-y-2">
-        <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0f172a] border border-white/10 shadow-sm">
-          <svg class="h-10 w-10" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Clash One">
-            <defs>
-              <linearGradient id="co-auth-orbit" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#22d3ee" />
-                <stop offset="0.5" stop-color="#3b82f6" />
-                <stop offset="1" stop-color="#6366f1" />
-              </linearGradient>
-            </defs>
-            <ellipse cx="32" cy="32" rx="22" ry="11" transform="rotate(-32 32 32)" stroke="url(#co-auth-orbit)" stroke-width="3.8" />
-            <ellipse cx="32" cy="32" rx="22" ry="11" transform="rotate(32 32 32)" stroke="url(#co-auth-orbit)" stroke-opacity="0.45" stroke-width="2.8" />
-            <path d="M32 22L40 32L32 42L24 32L32 22Z" fill="url(#co-auth-orbit)" />
-            <circle cx="14" cy="21" r="4" fill="#22d3ee" />
-            <circle cx="50" cy="21" r="3.5" fill="#818cf8" />
-            <circle cx="50" cy="43" r="4" fill="#38bdf8" />
-          </svg>
-        </div>
+        <img src="/favicon.svg" alt="" class="mx-auto size-20 dark:brightness-125" />
         <h1 class="text-xl font-bold">Clash One</h1>
         <p class="text-xs text-muted-foreground">{{ setup ? '首次使用 · 创建管理员账号' : '登录管理面板' }}</p>
       </div>
@@ -191,7 +176,7 @@ onUnmounted(() => window.removeEventListener('session-expired', expire))
   </div>
 
   <!-- Main Clash Verge Layout -->
-  <div v-else class="flex h-screen w-screen overflow-hidden bg-background text-foreground">
+  <div v-else class="flex h-dvh w-full flex-col md:flex-row overflow-hidden bg-background text-foreground">
     <Sidebar
       v-model:activeTab="activeTab"
       :status="status"
@@ -201,11 +186,11 @@ onUnmounted(() => window.removeEventListener('session-expired', expire))
       @logout="handleLogout"
     />
 
-    <main class="min-w-0 flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6">
-      <div :key="activeTab" class="view-enter w-full">
+    <main :key="activeTab" class="min-h-0 min-w-0 flex-1 overflow-y-auto p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5 lg:p-6">
+      <div class="view-enter w-full">
         <OverviewView v-if="activeTab === 'overview' && authenticated && status" :status="status"
           @changed="loadStatus" />
-        <ProxiesView v-else-if="activeTab === 'proxies'" :current-mode="status?.settings.mode" @mode-changed="loadStatus" />
+        <ProxiesView v-else-if="activeTab === 'proxies'" :current-mode="status?.settings.mode" @mode-changed="loadStatus()" />
         <ProfilesView v-else-if="activeTab === 'profiles'" @changed="loadStatus" />
         <ConnectionsView v-else-if="activeTab === 'connections'" />
         <RulesView v-else-if="activeTab === 'rules'" />

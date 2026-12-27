@@ -1,16 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
   <defs>
-    <linearGradient id="co-grad" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#22d3ee"/>
-      <stop offset="0.5" stop-color="#3b82f6"/>
-      <stop offset="1" stop-color="#6366f1"/>
+    <linearGradient id="starlight" x1="43" y1="5" x2="55" y2="95" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#05bfd4"/>
+      <stop offset=".46" stop-color="#009df3"/>
+      <stop offset="1" stop-color="#265aee"/>
     </linearGradient>
+    <linearGradient id="orbit" x1="90" y1="5" x2="12" y2="95" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#04bcd0"/>
+      <stop offset=".48" stop-color="#078cff"/>
+      <stop offset="1" stop-color="#2759e9"/>
+    </linearGradient>
+    <path id="arc" d="M64 14C97-7 111 7 60 60S-7 97 14 64"/>
+    <mask id="crossing">
+      <rect width="100" height="100" fill="white"/>
+      <use href="#arc" transform="translate(-2.4 -2.4)" stroke="black" stroke-width="6.5"/>
+    </mask>
   </defs>
-  <rect width="64" height="64" rx="16" fill="#0f172a"/>
-  <ellipse cx="32" cy="32" rx="21" ry="10.5" transform="rotate(-32 32 32)" stroke="url(#co-grad)" stroke-width="3.6"/>
-  <ellipse cx="32" cy="32" rx="21" ry="10.5" transform="rotate(32 32 32)" stroke="url(#co-grad)" stroke-opacity="0.45" stroke-width="2.8"/>
-  <path d="M32 22L40 32L32 42L24 32L32 22Z" fill="url(#co-grad)"/>
-  <circle cx="15" cy="21" r="3.8" fill="#22d3ee"/>
-  <circle cx="49" cy="21" r="3.4" fill="#818cf8"/>
-  <circle cx="49" cy="43" r="3.8" fill="#38bdf8"/>
+  <g fill="url(#starlight)">
+    <path mask="url(#crossing)" d="M48 8Q50 1 52 8C58 36 62 41 90 48Q97 50 90 52C62 59 58 64 52 92Q50 99 48 92C42 64 38 59 10 52Q3 50 10 48C38 41 42 36 48 8Z"/>
+    <path d="M16.3 5.5Q18 0 19.7 5.5Q21.5 13 29 14.8Q34.5 16.5 29 18.2Q21.5 20 19.7 27.5Q18 33 16.3 27.5Q14.5 20 7 18.2Q1.5 16.5 7 14.8Q14.5 13 16.3 5.5Z"/>
+    <path d="M81 76Q82.5 71 84 76Q85.5 81.5 91 83Q96 84.5 91 86Q85.5 87.5 84 93Q82.5 98 81 93Q79.5 87.5 74 86Q69 84.5 74 83Q79.5 81.5 81 76Z"/>
+  </g>
+  <use href="#arc" stroke="url(#orbit)" stroke-width="5.8" stroke-linecap="round"/>
 </svg>

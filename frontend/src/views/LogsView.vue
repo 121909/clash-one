@@ -62,14 +62,14 @@ onUnmounted(() => ws?.close())
         <h1 class="text-2xl font-bold tracking-tight">内核实时日志</h1>
         <p class="text-sm text-muted-foreground mt-0.5">实时查看 mihomo 路由命中、DNS 解析与异常信息</p>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="relative">
+      <div class="flex items-center gap-2 max-md:w-full flex-wrap">
+        <div class="relative max-md:min-w-0 max-md:flex-1 max-md:basis-full">
           <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
             v-model="search"
             type="text"
             placeholder="过滤日志关键词..."
-            class="h-8 w-44 rounded-lg border border-input bg-background pl-8 pr-7 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+            class="h-8 w-44 max-md:h-10 max-md:w-full rounded-lg border border-input bg-background pl-8 pr-7 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <button
             v-if="search"
@@ -112,11 +112,11 @@ onUnmounted(() => ws?.close())
       <div
         v-for="(l, idx) in filteredLogs"
         :key="idx"
-        class="flex items-start gap-2.5 rounded px-2 py-1 leading-relaxed transition-colors hover:bg-muted/50"
+        class="flex max-md:flex-wrap items-start gap-2.5 rounded px-2 py-1 leading-relaxed transition-colors hover:bg-muted/50"
       >
         <span class="text-muted-foreground shrink-0 tabular-nums">{{ l.time }}</span>
         <Badge :variant="levelVariant(l.type)" class="shrink-0 uppercase text-[10px]">{{ l.type }}</Badge>
-        <span class="break-all">{{ l.payload }}</span>
+        <span class="max-md:w-full break-all">{{ l.payload }}</span>
       </div>
     </Card>
   </div>

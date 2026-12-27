@@ -12,13 +12,18 @@
 > [!IMPORTANT]
 > This project is intended for personal learning and compliant network management only. It does not provide any proxy nodes or subscription services. Do not use it for illegal purposes.
 
-## Preview
+## Dashboard Preview
 
 | Dark | Light |
 | --- | --- |
-| ![Dark Mode Preview](./preview_dark.png) | ![Light Mode Preview](./preview_light.png) |
+| [![Clash One dashboard in dark mode](./preview_dark.png)](./preview_dark.png) | [![Clash One dashboard in light mode](./preview_light.png)](./preview_light.png) |
+
+Select a screenshot to view it at full size. Subscription and exit IP details use sample data.
 
 ## Features
+
+- **Proxy sorting and filtering** — Sort by latency, hide timed-out nodes, or use both options together. Untested nodes follow measured results and precede timeouts. The timeout filter keeps the current selection and untested nodes visible. Your browser remembers both preferences.
+- **Mobile layout and app installation** — Swipe across the top menu and tap to switch pages. On phones, connections appear as cards and configuration dialogs scroll. Install the dashboard as a PWA to open it in a separate window.
 
 - **Single-Container & Lightweight** — Built on Alpine Linux with official Mihomo (`v1.19.36` by default) and four Geo databases bundled for `linux/amd64` and `linux/arm64`. Only a single `/config` volume is required for full persistence.
 - **100% Local Multi-Protocol Parser** — Paste single or multiple share links (VLESS / REALITY, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, SOCKS5, HTTP(S)), Base64 subscriptions, or Clash YAML directly without relying on third-party online converters.
@@ -34,6 +39,8 @@
 ## Quick Start
 
 Choose either method below, then open `http://<host-ip>:7893` to create your admin account directly in the browser. Use only on trusted networks, or place behind HTTPS for remote access.
+
+**Install on your desktop or home screen (PWA).** Open the panel over trusted HTTPS. Choose the install option in Chrome or Edge, or use Share → Add to Home Screen in Safari on iPhone. Clash One opens in its own window and needs a connection to the panel. It does not cache content for offline use. The web panel still works over HTTP on a LAN IP, but your browser may offer only a shortcut.
 
 ### Option 1: Docker CLI
 

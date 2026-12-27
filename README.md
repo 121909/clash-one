@@ -12,13 +12,18 @@
 > [!IMPORTANT]
 > 本项目仅供个人学习与合规网络管理使用，不提供任何代理节点或订阅服务。请勿将其用于非法用途。
 
-## 界面预览
+## 总览页预览
 
-| Dark | Light |
+| 深色模式 | 浅色模式 |
 | --- | --- |
-| ![深色主题预览](./docs/preview_dark.png) | ![浅色主题预览](./docs/preview_light.png) |
+| [![Clash One 深色总览](./docs/preview_dark.png)](./docs/preview_dark.png) | [![Clash One 浅色总览](./docs/preview_light.png)](./docs/preview_light.png) |
+
+点击截图查看大图。订阅和出口 IP 信息使用示例数据。
 
 ## 功能
+
+- **代理节点筛选**——可单独开启「延迟排序」和「隐藏超时」。按延迟从低到高排列时，未测速节点排在有效结果之后，超时节点排在最后。隐藏超时仍会保留当前选中节点和未测速节点，浏览器会记住两项偏好。
+- **手机布局与桌面安装**——手机上左右滑动顶部菜单，点选切换页面。连接按卡片展示，配置弹窗支持滚动。可将面板作为 PWA 安装到桌面或主屏幕，独立窗口打开。
 
 - **单容器轻量一体**——基于 Alpine Linux，内置官方 Mihomo 内核（默认 `v1.19.36`）与四套 Geo 数据库，原生支持 `linux/amd64` 与 `linux/arm64`，仅需挂载单个 `/config` 目录即可持久化全部数据。
 - **纯本地多协议解析**——支持直接粘贴单条或多条节点链接（VLESS / REALITY、VMess、Trojan、Shadowsocks、Hysteria2、TUIC、SOCKS5、HTTP(S)）、Base64 订阅与 Clash YAML 自动识别，无需借助第三方在线转换网站。
@@ -34,6 +39,8 @@
 ## 快速部署
 
 任选一种方式。启动后访问 `http://<主机IP>:7893`，直接在网页创建管理员账号与密码。仅在可信网络使用，远程访问请配置 HTTPS。
+
+**安装到桌面或主屏幕（PWA）**　使用受信任的 HTTPS 地址打开面板，在 Chrome 或 Edge 菜单中选择安装应用，或在 iPhone Safari 中选择「分享 → 添加到主屏幕」。安装后可从 Clash One 图标独立打开，仍需能连接到面板。应用不做离线缓存。通过局域网 IP 使用普通 HTTP 时可照常访问网页版，但浏览器可能只提供快捷方式。
 
 ### 方式一：Docker CLI
 

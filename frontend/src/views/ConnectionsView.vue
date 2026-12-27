@@ -67,14 +67,14 @@ onUnmounted(() => ws?.close())
           共 {{ connections.length }} 条连接 · 累计上传 {{ formatBytes(uploadTotal) }} · 累计下载 {{ formatBytes(downloadTotal) }}
         </p>
       </div>
-      <div class="flex items-center gap-2">
-        <div class="relative">
+      <div class="flex items-center gap-2 max-md:w-full">
+        <div class="relative max-md:min-w-0 max-md:flex-1">
           <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
             v-model="search"
             type="text"
             placeholder="过滤域名 / 链路 / 规则..."
-            class="h-8 w-56 rounded-lg border border-input bg-background pl-8 pr-7 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+            class="h-8 w-56 max-md:h-10 max-md:w-full rounded-lg border border-input bg-background pl-8 pr-7 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <button v-if="search" type="button" aria-label="清空搜索" @click="search = ''"
             class="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer">
@@ -88,10 +88,10 @@ onUnmounted(() => ws?.close())
       </div>
     </div>
 
-    <Card class="overflow-hidden">
-      <div class="max-h-[70vh] overflow-auto">
-        <table class="w-full text-left text-xs">
-          <thead class="sticky top-0 z-10 border-b border-border bg-muted/90 backdrop-blur-xs text-muted-foreground">
+    <Card class="overflow-hidden max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none">
+      <div class="md:max-h-[70vh] md:overflow-auto">
+        <table class="max-md:block w-full text-left text-xs">
+          <thead class="max-md:sr-only sticky top-0 z-10 border-b border-border bg-muted/90 backdrop-blur-xs text-muted-foreground">
             <tr>
               <th class="px-4 py-2.5 font-medium">目标主机</th>
               <th class="px-4 py-2.5 font-medium">类型</th>
@@ -101,11 +101,11 @@ onUnmounted(() => ws?.close())
               <th class="px-3 py-2.5 w-10"></th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-border">
+          <tbody class="max-md:grid max-md:gap-2.5 md:divide-y divide-border">
             <tr v-if="filtered.length === 0">
               <td colspan="6" class="px-4 py-10 text-center text-muted-foreground">暂无活跃连接</td>
             </tr>
-            <tr v-for="c in filtered" :key="c.id" class="hover:bg-muted/30 transition-colors">
+            <tr v-for="c in filtered" :key="c.id" class="connection md:hover:bg-muted/30 transition-colors">
               <td class="px-4 py-2.5 font-mono max-w-[260px] truncate" :title="c.metadata?.host || c.metadata?.destinationIP">
                 {{ c.metadata?.host || c.metadata?.destinationIP }}:{{ c.metadata?.destinationPort }}
               </td>
@@ -113,19 +113,20 @@ onUnmounted(() => ws?.close())
                 <Badge variant="secondary">{{ c.metadata?.network?.toUpperCase() }}</Badge>
               </td>
               <td class="px-4 py-2.5 max-w-[180px] truncate text-muted-foreground" :title="c.rule + (c.rulePayload ? `(${c.rulePayload})` : '')">
-                {{ c.rule }}{{ c.rulePayload ? `(${c.rulePayload})` : '' }}
+                <span class="md:hidden">规则 · </span>{{ c.rule }}{{ c.rulePayload ? `(${c.rulePayload})` : '' }}
               </td>
               <td class="px-4 py-2.5 max-w-[200px] truncate" :title="(c.chains || []).slice().reverse().join(' → ')">
-                {{ (c.chains || []).slice().reverse().join(' → ') }}
+                <span class="md:hidden">链路 · </span>{{ (c.chains || []).slice().reverse().join(' → ') }}
               </td>
               <td class="px-4 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
-                {{ formatBytes(c.download) }} / {{ formatBytes(c.upload) }}
+                <span class="md:hidden">↓ </span>{{ formatBytes(c.download) }} <span class="hidden md:inline">/</span><span class="md:hidden">　↑ </span>{{ formatBytes(c.upload) }}
               </td>
               <td class="px-3 py-2.5 text-right">
                 <button
                   type="button"
+                  :aria-label="'断开连接 ' + (c.metadata?.host || c.metadata?.destinationIP)"
                   @click="closeOne(c.id)"
-                  class="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+                  class="max-md:grid max-md:size-10 max-md:place-items-center rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer"
                 >
                   <X class="h-3.5 w-3.5" />
                 </button>
@@ -137,3 +138,27 @@ onUnmounted(() => ws?.close())
     </Card>
   </div>
 </template>
+<style scoped>
+@media (width < 48rem) {
+  .connection {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .5rem;
+    align-items: center;
+    padding: .875rem;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--card);
+  }
+  .connection td {
+    padding: 0;
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  .connection td:first-child { font-size: .875rem; font-weight: 600; }
+  .connection td:nth-child(3), .connection td:nth-child(4) { grid-column: span 2; }
+  .connection td:last-child { justify-self: end; margin: -.25rem; }
+}
+</style>

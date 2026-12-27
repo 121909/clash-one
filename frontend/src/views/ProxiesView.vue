@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { toast } from '@/lib/toast'
-import { Check, ChevronDown, ChevronRight, Gauge, RefreshCw, Search, Wifi, X } from 'lucide-vue-next'
+import { ArrowDownNarrowWide, Check, ChevronDown, ChevronRight, EyeOff, Gauge, RefreshCw, Search, Wifi, X } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -14,6 +14,10 @@ const emit = defineEmits<{ (e: 'mode-changed', mode: string): void }>()
 const proxiesMap = ref<Record<string, any>>({})
 const loading = ref(false)
 const search = ref('')
+const sortDelay = ref(localStorage.getItem('mv_sort_delay') === '1')
+const hideTimeout = ref(localStorage.getItem('mv_hide_timeout') === '1')
+watch(sortDelay, on => localStorage.setItem('mv_sort_delay', on ? '1' : '0'))
+watch(hideTimeout, on => localStorage.setItem('mv_hide_timeout', on ? '1' : '0'))
 const mode = ref(props.currentMode || 'rule')
 const collapsed = reactive<Record<string, boolean>>({})
 const testingGroup = reactive<Record<string, boolean>>({})
@@ -109,9 +113,12 @@ async function testSingle(nodeName: string) {
     if (proxiesMap.value[nodeName]) {
       proxiesMap.value[nodeName].history = [{ delay: res.delay }]
     }
-  } catch {
-    if (proxiesMap.value[nodeName]) {
+  } catch (error) {
+    // A failed request to the panel is not evidence of a node timeout.
+    if (error instanceof Error && /timeout|timed out|deadline exceeded|超时/i.test(error.message) && proxiesMap.value[nodeName]) {
       proxiesMap.value[nodeName].history = [{ delay: 0 }]
+    } else {
+      toast.error('节点测速失败，请重试')
     }
   } finally {
     testingNode[nodeName] = false
@@ -132,16 +139,23 @@ function delayClass(delay: number | null) {
   return 'text-destructive'
 }
 
-function filteredNodes(all: string[]) {
-  const q = search.value.trim().toLowerCase()
-  if (!q) return all
-  return all.filter((n) => n.toLowerCase().includes(q))
+function delayRank(name: string) {
+  const delay = getDelay(name)
+  if (delay === null) return Number.MAX_SAFE_INTEGER
+  return delay === 0 ? Infinity : delay
 }
 
 const visibleGroups = computed(() => {
-  const q = search.value.trim()
-  if (!q) return groups.value
-  return groups.value.filter((g) => filteredNodes(g.all).length > 0)
+  const query = search.value.trim().toLowerCase()
+  return groups.value.map(group => {
+    const nodes = group.all.filter((name: string) =>
+      (!query || name.toLowerCase().includes(query)) &&
+      (!hideTimeout.value || name === group.now || getDelay(name) !== 0)
+    )
+    // Sort the filtered copy only. Ties keep the original subscription order.
+    if (sortDelay.value) nodes.sort((a: string, b: string) => delayRank(a) - delayRank(b))
+    return { ...group, nodes }
+  }).filter(group => group.nodes.length || (!query && !hideTimeout.value))
 })
 
 onMounted(loadProxies)
@@ -153,12 +167,12 @@ onMounted(loadProxies)
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-bold tracking-tight">代理节点</h1>
-        <p class="text-sm text-muted-foreground mt-0.5">选择出口节点、切换分流模式或进行实时延迟测试</p>
+        <p class="hidden md:block text-sm text-muted-foreground mt-0.5">选择出口节点、切换分流模式或进行实时延迟测试</p>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 md:ml-auto max-md:grid max-md:w-full max-md:grid-cols-[minmax(0,1fr)_auto_auto]">
         <!-- Mode Switcher -->
-        <div class="inline-flex rounded-lg border border-border bg-muted/60 p-1">
+        <div class="inline-flex max-md:col-span-2 rounded-lg border border-border bg-muted/60 p-1">
           <button
             v-for="opt in modeOptions"
             :key="opt.value"
@@ -166,7 +180,7 @@ onMounted(loadProxies)
             @click="switchMode(opt.value)"
             :class="
               cn(
-                'rounded-md px-3 py-1 text-xs font-medium transition-all cursor-pointer',
+                'rounded-md max-md:flex-1 max-md:min-h-8 max-md:px-1 px-3 py-1 text-xs font-medium transition-all cursor-pointer',
                 mode === opt.value
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -178,13 +192,13 @@ onMounted(loadProxies)
         </div>
 
         <!-- Search -->
-        <div class="relative">
+        <div class="relative min-w-0">
           <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
             v-model="search"
             type="text"
             placeholder="搜索节点..."
-            class="h-8 w-44 rounded-lg border border-input bg-background pl-8 pr-7 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+            class="h-8 w-44 max-md:h-10 max-md:w-full max-md:min-w-0 rounded-lg border border-input bg-background pl-8 pr-7 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <button
             v-if="search"
@@ -197,7 +211,17 @@ onMounted(loadProxies)
           </button>
         </div>
 
-        <Button variant="outline" size="sm" :disabled="loading" @click="loadProxies">
+        <Button variant="outline" size="sm" title="按延迟排序" aria-label="按延迟排序" :aria-pressed="sortDelay"
+          class="max-md:h-10 max-md:px-2 md:max-2xl:size-8 md:max-2xl:p-0 aria-pressed:border-primary/40 aria-pressed:bg-primary/10 aria-pressed:text-primary dark:aria-pressed:text-blue-400"
+          @click="sortDelay = !sortDelay">
+          <ArrowDownNarrowWide class="size-4" /><span class="max-[22.5rem]:hidden md:max-2xl:hidden">延迟排序</span>
+        </Button>
+        <Button variant="outline" size="sm" title="隐藏超时" aria-label="隐藏超时" :aria-pressed="hideTimeout"
+          class="max-md:h-10 max-md:px-2 md:max-2xl:size-8 md:max-2xl:p-0 aria-pressed:border-primary/40 aria-pressed:bg-primary/10 aria-pressed:text-primary dark:aria-pressed:text-blue-400"
+          @click="hideTimeout = !hideTimeout">
+          <EyeOff class="size-4" /><span class="max-[22.5rem]:hidden md:max-2xl:hidden">隐藏超时</span>
+        </Button>
+        <Button variant="outline" size="sm" class="max-md:col-start-3 max-md:row-start-1 max-md:h-10" :disabled="loading" @click="loadProxies">
           <RefreshCw :class="cn('h-3.5 w-3.5', loading && 'animate-spin')" />
           刷新
         </Button>
@@ -223,23 +247,23 @@ onMounted(loadProxies)
           @click="collapsed[g.name] = !collapsed[g.name]"
           class="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer hover:bg-muted/40 transition-colors"
         >
-          <div class="flex items-center gap-2.5 min-w-0">
+          <div class="flex items-center gap-2.5 min-w-0 max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)] max-md:gap-y-1">
             <component :is="collapsed[g.name] ? ChevronRight : ChevronDown" class="h-4 w-4 text-muted-foreground shrink-0" />
-            <span class="font-semibold text-sm shrink-0">{{ g.name }}</span>
-            <Badge variant="secondary" class="shrink-0">{{ g.type }}</Badge>
-            <span class="text-xs text-muted-foreground truncate">当前：{{ g.now || '-' }}</span>
+            <span class="font-semibold text-sm truncate">{{ g.name }}</span>
+            <Badge variant="secondary" class="hidden md:inline-flex shrink-0">{{ g.type }}</Badge>
+            <span class="max-md:col-start-2 text-xs text-muted-foreground truncate">当前：{{ g.now || '-' }}</span>
             <span
               v-if="g.now && getDelay(g.now) !== null"
-              :class="cn('hidden sm:inline shrink-0 font-mono text-[11px] font-medium tabular-nums', delayClass(getDelay(g.now)))"
+              :class="cn('hidden md:inline shrink-0 font-mono text-[11px] font-medium tabular-nums', delayClass(getDelay(g.now)))"
             >
               {{ getDelay(g.now) === 0 ? '超时' : getDelay(g.now) + ' ms' }}
             </span>
           </div>
           <div class="flex items-center gap-2 shrink-0" @click.stop>
             <span class="text-xs text-muted-foreground tabular-nums">
-              {{ search.trim() ? `${filteredNodes(g.all).length} / ${g.all.length}` : `${g.all.length} 项` }}
+              {{ search.trim() || hideTimeout ? `${g.nodes.length} / ${g.all.length}` : `${g.all.length} 项` }}
             </span>
-            <Button variant="outline" size="sm" :disabled="testingGroup[g.name]" @click="testGroup(g.name)">
+            <Button variant="outline" size="sm" class="max-md:h-10" :disabled="testingGroup[g.name]" @click="testGroup(g.name)">
               <Gauge :class="cn('h-3.5 w-3.5', testingGroup[g.name] && 'animate-spin')" />
               测速
             </Button>
@@ -249,15 +273,15 @@ onMounted(loadProxies)
         <!-- Nodes Grid -->
         <div
           v-if="!collapsed[g.name]"
-          class="grid gap-2.5 border-t border-border bg-muted/20 p-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
+          class="grid grid-cols-1 min-[22.5rem]:grid-cols-2 gap-2.5 border-t border-border bg-muted/20 p-2.5 md:p-3.5 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
         >
           <div
-            v-for="nodeName in filteredNodes(g.all)"
+            v-for="nodeName in g.nodes"
             :key="nodeName"
             @click="selectNode(g.name, nodeName)"
             :class="
               cn(
-                'relative flex flex-col justify-between rounded-lg border p-3 transition-all duration-150 cursor-pointer select-none active:scale-[0.97]',
+                'relative flex min-w-0 flex-col justify-between rounded-lg border p-2.5 md:p-3 transition-all duration-150 cursor-pointer select-none active:scale-[0.97]',
                 g.now === nodeName
                   ? 'border-primary bg-primary/10 shadow-xs ring-1 ring-primary/30'
                   : 'border-border bg-card hover:border-primary/40 hover:bg-accent/30',
@@ -266,7 +290,7 @@ onMounted(loadProxies)
             "
           >
             <div class="flex items-start justify-between gap-2">
-              <div class="text-sm font-medium leading-snug line-clamp-2" :title="nodeName">
+              <div class="text-sm font-medium leading-snug line-clamp-2 [overflow-wrap:anywhere]" :title="nodeName">
                 {{ nodeName }}
               </div>
               <span
@@ -276,14 +300,14 @@ onMounted(loadProxies)
                 <Check class="h-2.5 w-2.5 stroke-[3]" />
               </span>
             </div>
-            <div class="mt-2.5 flex items-center justify-between text-[11px]">
-              <span class="uppercase text-muted-foreground font-mono">
+            <div class="mt-1 md:mt-2.5 flex items-center justify-between text-[11px]">
+              <span class="truncate uppercase text-muted-foreground font-mono">
                 {{ proxiesMap[nodeName]?.type || 'Node' }}
               </span>
               <button
                 type="button"
                 @click.stop="testSingle(nodeName)"
-                :class="cn('-mr-1.5 rounded px-1.5 py-0.5 font-mono font-medium tabular-nums transition-colors hover:bg-muted cursor-pointer', delayClass(getDelay(nodeName)))"
+                :class="cn('md:-mr-1.5 shrink-0 max-md:min-h-9 max-md:min-w-12 rounded px-1.5 py-0.5 font-mono font-medium tabular-nums transition-colors hover:bg-muted cursor-pointer', delayClass(getDelay(nodeName)))"
               >
                 <span v-if="testingNode[nodeName]">测速中...</span>
                 <span v-else-if="getDelay(nodeName) === null">测速</span>

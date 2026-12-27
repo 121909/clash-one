@@ -151,7 +151,7 @@ onUnmounted(() => {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-bold tracking-tight">系统与内核设置</h1>
-        <p class="text-sm text-muted-foreground mt-0.5">修改端口、局域网共享、TUN 透明代理与 Geo 数据维护</p>
+        <p class="hidden md:block text-sm text-muted-foreground mt-0.5">修改端口、局域网共享、TUN 透明代理与 Geo 数据维护</p>
       </div>
       <Button :disabled="saving || maintaining" @click="save" class="relative">
         <Loader2 v-if="saving" class="h-4 w-4 animate-spin" />
@@ -168,7 +168,7 @@ onUnmounted(() => {
       </Button>
     </div>
 
-    <div class="grid gap-5 xl:grid-cols-2 xl:items-start">
+    <div class="grid grid-cols-1 gap-5 xl:grid-cols-2 xl:items-start">
       <!-- Network Settings -->
       <Card class="p-5 space-y-4">
       <h2 class="font-semibold text-base">代理与网络</h2>
@@ -249,7 +249,7 @@ onUnmounted(() => {
     </Card>
 
       <!-- Right Column: Account, Core, Updates, Docker Helper -->
-      <div class="space-y-5">
+      <div class="min-w-0 space-y-5">
         <!-- Account & Password -->
         <AccountSettings />
 
@@ -271,7 +271,7 @@ onUnmounted(() => {
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3.5 py-2.5">
           <span class="text-xs text-muted-foreground">软件版本</span>
-          <span class="font-mono text-sm font-semibold">Clash One {{ props.status?.appVersion || 'v1.5.3' }}</span>
+          <span class="font-mono text-sm font-semibold">Clash One {{ props.status?.appVersion || 'v1.5.4' }}</span>
         </div>
         <div class="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3.5 py-2.5">
           <span class="text-xs text-muted-foreground">Mihomo 内核版本</span>
@@ -302,7 +302,7 @@ onUnmounted(() => {
 
     <!-- Docker Proxy Helper -->
     <Card class="p-5 space-y-3">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 class="font-semibold text-base">其他 Docker 容器代理环境变量</h2>
           <p class="text-xs text-muted-foreground mt-0.5">可直接复制到其他容器的环境变量中走本服务代理</p>

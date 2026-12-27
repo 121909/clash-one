@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch, onUnmounted, ref } from 'vue'
+import { watch, onMounted, onUnmounted, ref } from 'vue'
 import {
   Activity,
   LayoutDashboard,
@@ -42,6 +42,34 @@ const navItems: Array<{ id: NavTab; label: string; icon: any }> = [
   { id: 'settings', label: '设置', icon: Settings },
 ]
 
+const nav = ref<HTMLElement>()
+let resizeObserver: ResizeObserver
+
+function revealActive(smooth = false) {
+  const bar = nav.value
+  const current = bar?.querySelector<HTMLElement>('[aria-current="page"]')
+  if (!bar || !current || bar.scrollWidth <= bar.clientWidth) return
+  bar.scrollTo({
+    left: current.offsetLeft - (bar.clientWidth - current.offsetWidth) / 2,
+    behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto',
+  })
+}
+
+onMounted(() => {
+  resizeObserver = new ResizeObserver(() => revealActive())
+  resizeObserver.observe(nav.value!)
+})
+onUnmounted(() => resizeObserver.disconnect())
+watch(() => props.activeTab, () => revealActive(true), { flush: 'post' })
+
+const desktop = matchMedia('(min-width: 48rem)')
+const showTraffic = ref(desktop.matches)
+function updateTrafficVisibility() {
+  showTraffic.value = desktop.matches
+}
+onMounted(() => desktop.addEventListener('change', updateTrafficVisibility))
+onUnmounted(() => desktop.removeEventListener('change', updateTrafficVisibility))
+
 const upSpeed = ref(0)
 const downSpeed = ref(0)
 let ws: WebSocket | null = null
@@ -69,7 +97,7 @@ function disconnectTraffic() {
   if (ws) ws.onclose = null
   ws?.close()
 }
-watch(() => props.activeTab === 'overview', hidden => {
+watch(() => !showTraffic.value || props.activeTab === 'overview', hidden => {
   if (hidden) disconnectTraffic()
   else connectTraffic()
 }, { immediate: true })
@@ -77,57 +105,46 @@ onUnmounted(disconnectTraffic)
 </script>
 
 <template>
-  <aside class="flex h-full w-16 md:w-60 overflow-y-auto shrink-0 flex-col border-r border-border bg-card/80 backdrop-blur-sm select-none">
-    <!-- Brand (Icon + App Name only) -->
-    <div class="flex items-center gap-3 px-3 md:px-5 py-5">
-      <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0f172a] border border-white/10 shadow-sm">
-        <svg class="h-7 w-7" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="co-orbit" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#22d3ee" />
-              <stop offset="0.5" stop-color="#3b82f6" />
-              <stop offset="1" stop-color="#6366f1" />
-            </linearGradient>
-          </defs>
-          <ellipse cx="32" cy="32" rx="22" ry="11" transform="rotate(-32 32 32)" stroke="url(#co-orbit)" stroke-width="3.8" />
-          <ellipse cx="32" cy="32" rx="22" ry="11" transform="rotate(32 32 32)" stroke="url(#co-orbit)" stroke-opacity="0.45" stroke-width="2.8" />
-          <path d="M32 22L40 32L32 42L24 32L32 22Z" fill="url(#co-orbit)" />
-          <circle cx="14" cy="21" r="4" fill="#22d3ee" />
-          <circle cx="50" cy="21" r="3.5" fill="#818cf8" />
-          <circle cx="50" cy="43" r="4" fill="#38bdf8" />
-        </svg>
+  <aside class="flex shrink-0 flex-col border-border bg-card/90 select-none max-md:border-b max-md:pt-[env(safe-area-inset-top)] md:h-full md:w-60 md:overflow-y-auto md:border-r">
+    <div class="flex items-center gap-2.5 px-3 pt-1 pb-0.5 md:px-5 md:py-4">
+      <img src="/favicon.svg" alt="" class="size-10 shrink-0 md:size-13 dark:brightness-125" />
+      <span class="text-lg font-semibold tracking-tight">Clash One</span>
+      <div class="ml-auto flex items-center md:hidden">
+        <button type="button" class="grid size-10 place-items-center rounded-full text-muted-foreground active:bg-accent"
+          :aria-label="dark ? '浅色模式' : '深色模式'" @click="emit('toggle-dark')">
+          <component :is="dark ? Sun : Moon" class="size-5" />
+        </button>
+        <button v-if="authRequired" type="button" aria-label="退出登录" @click="emit('logout')"
+          class="grid size-10 place-items-center rounded-full text-muted-foreground active:bg-accent">
+          <LogOut class="size-5" />
+        </button>
       </div>
-      <div class="hidden md:block font-semibold text-base tracking-tight truncate">Clash One</div>
     </div>
 
-    <!-- Navigation -->
-    <nav class="flex-1 space-y-1 px-2.5 md:px-3 py-2">
+    <nav ref="nav" aria-label="主菜单"
+      class="relative flex gap-1 px-3 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:pb-2 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden md:flex-1 md:flex-col md:py-2">
       <button
         v-for="item in navItems"
-        :key="item.id" :title="item.label" :aria-label="item.label"
+        :key="item.id" :aria-current="activeTab === item.id ? 'page' : undefined"
         type="button"
         @click="emit('update:activeTab', item.id)"
-        :class="
-          cn(
-            'flex w-full items-center justify-center md:justify-between rounded-lg px-2.5 md:px-3 py-2.5 text-sm font-medium transition-all duration-150 cursor-pointer active:scale-[0.98]',
-            activeTab === item.id
-              ? 'bg-primary text-primary-foreground shadow-xs'
-              : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-          )
-        "
+        :class="cn(
+          'flex shrink-0 cursor-pointer items-center justify-between rounded-full px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors active:scale-[0.98] md:rounded-lg',
+          activeTab === item.id
+            ? 'bg-primary/10 text-primary ring-1 ring-primary/20 ring-inset dark:max-md:text-blue-400 md:bg-primary md:text-primary-foreground md:shadow-xs md:ring-0'
+            : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+        )"
       >
-        <span class="flex items-center gap-3">
-          <component :is="item.icon" class="h-4 w-4 shrink-0" />
-          <span class="hidden md:inline">{{ item.label }}</span>
+        <span class="flex items-center gap-1.5 md:gap-3">
+          <component :is="item.icon" class="size-4 shrink-0" />
+          {{ item.label }}
         </span>
         <span
           v-if="item.id === 'profiles' && status?.profileCount"
-          :class="
-            cn(
-              'hidden md:inline rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums',
-              activeTab === item.id ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-muted text-muted-foreground'
-            )
-          "
+          :class="cn(
+            'hidden md:inline rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums',
+            activeTab === item.id ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-muted text-muted-foreground'
+          )"
         >
           {{ status.profileCount }}
         </span>
@@ -155,7 +172,7 @@ onUnmounted(disconnectTraffic)
     </div>
 
     <!-- Bottom bar -->
-    <div class="flex flex-col md:flex-row items-center justify-between gap-2 border-t border-border px-3 md:px-4 py-3">
+    <div class="hidden md:flex items-center justify-between gap-2 border-t border-border px-3 md:px-4 py-3">
       <button
         type="button"
         @click="emit('toggle-dark')"

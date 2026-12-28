@@ -97,6 +97,6 @@ docker compose up -d
 
 [GitHub](https://github.com/fluxorb/clash-one) · [Docker Hub](https://hub.docker.com/r/fluxorb/clash-one) · [Issues](https://github.com/fluxorb/clash-one/issues)
 
-Licensed under [GPL-3.0](../LICENSE). Powered by [Mihomo](https://github.com/MetaCubeX/mihomo). UI workflow inspired by [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev); overview monitoring and in-panel updater design inspired by [3X-UI](https://github.com/MHSanaei/3x-ui). Independently developed; does not provide proxy nodes or subscription services.
+Powered by [Mihomo](https://github.com/MetaCubeX/mihomo). UI workflow inspired by [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev); overview monitoring and in-panel updater design inspired by [3X-UI](https://github.com/MHSanaei/3x-ui). Independently developed; does not provide proxy nodes or subscription services.
 
 Geo data from [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat). This product includes GeoLite2 data created by MaxMind, available from [MaxMind](https://www.maxmind.com/).

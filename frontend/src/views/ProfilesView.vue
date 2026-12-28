@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { toast } from '@/lib/toast'
 import {
   CheckCircle2,
@@ -219,13 +219,43 @@ function openEdit(p: Profile) {
   modalOpen.value = true
 }
 
-function openFileEditor(p: Profile) {
+const RuleEditor = defineAsyncComponent(() => import('@/components/RuleEditor.vue'))
+const editingRules = ref<Profile | null>(null)
+const fileRevision = ref('')
+const fileLoading = ref(false)
+let fileRequest = 0
+
+function openRules(p: Profile) {
+  closeContextMenu()
+  editingRules.value = p
+}
+
+async function rulesSaved() {
+  editingRules.value = null
+  await loadProfiles()
+  emit('changed')
+}
+
+async function openFileEditor(p: Profile) {
   closeContextMenu()
   fileEditorProfile.value = p
-  fileEditorContent.value = p.rawContent || ''
+  fileEditorContent.value = ''
   fileEditorFullscreen.value = false
   fileEditorError.value = ''
+  fileRevision.value = ''
+  fileLoading.value = true
   fileEditorOpen.value = true
+  const request = ++fileRequest
+  try {
+    const result = await api.getProfileFile(p.id)
+    if (request !== fileRequest) return
+    fileEditorContent.value = result.yaml
+    fileRevision.value = result.revision
+  } catch (e: any) {
+    if (request === fileRequest) fileEditorError.value = e.message
+  } finally {
+    if (request === fileRequest) fileLoading.value = false
+  }
 }
 
 async function handleSaveFile() {
@@ -238,7 +268,8 @@ async function handleSaveFile() {
   fileEditorSaving.value = true
   try {
     const res = await api.updateProfile(fileEditorProfile.value.id, {
-      rawContent: fileEditorContent.value,
+      editedFile: fileEditorContent.value,
+      fileRevision: fileRevision.value,
     })
     if (res.reloadOk === false) {
       toast.warning('文件已保存，但内核热重载提示异常', { description: res.reloadError })
@@ -257,7 +288,7 @@ async function handleSaveFile() {
 
 function openContextMenu(e: MouseEvent, p: Profile) {
   const menuW = 196
-  const menuH = 260
+  const menuH = 300
   const x = Math.min(e.clientX, window.innerWidth - menuW - 8)
   const y = Math.min(e.clientY, window.innerHeight - menuH - 8)
   contextMenu.x = Math.max(8, x)
@@ -349,6 +380,9 @@ async function handleSubmit() {
       } else if (form.rawContent.trim()) {
         payload.rawContent = form.rawContent
       }
+      const previous = profiles.value.find(p => p.id === editingId.value)
+      if (previous?.fileOverrides && (previous.useTemplate !== payload.useTemplate || previous.template !== payload.template)
+        && !confirm('切换模板将清除文件中自定义的分组和规则，确定继续吗？')) return
       const res = await api.updateProfile(editingId.value, payload)
       if (res.reloadOk === false) {
         toast.warning('配置已保存，但内核重载提示异常', { description: res.reloadError })
@@ -507,7 +541,8 @@ function formatLabel(fmt?: string) {
 }
 
 function templateBadgeLabel(p: Profile) {
-  if (!p.useTemplate) return '原订阅规则'
+  if (p.fileOverrides) return '自定义配置'
+  if (!p.useTemplate && p.sourceFormat === 'clash-yaml') return '原订阅规则'
   const found = TEMPLATE_OPTIONS.find((t) => t.value === p.template)
   return found ? found.shortLabel : 'ACL4SSR 增强版'
 }
@@ -747,6 +782,14 @@ onBeforeUnmount(() => {
         >
           <FileCode2 class="h-4 w-4" />
           编辑文件
+        </button>
+        <button
+          type="button"
+          class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground cursor-pointer"
+          @click="openRules(contextMenu.profile)"
+        >
+          <SlidersHorizontal class="h-4 w-4" />
+          编辑规则
         </button>
         <button
           type="button"
@@ -1034,14 +1077,16 @@ onBeforeUnmount(() => {
       </div>
     </Dialog>
 
-    <!-- Edit Raw File Dialog (compact square-ish default + 1-click fullscreen + minimap) -->
+    <RuleEditor v-if="editingRules" :profile="editingRules" @close="editingRules = null" @saved="rulesSaved" />
     <Dialog
       v-model:open="fileEditorOpen"
       :title="fileEditorProfile ? `编辑文件 - ${fileEditorProfile.name}` : '编辑文件'"
-      :description="fileEditorProfile?.type === 'remote' ? '这里编辑的是当前快照。要长期保留手动节点，请在「编辑配置」的来源列表中添加节点链接。' : '行号 · YAML 语法高亮 · 右侧缩略图快速跳转'"
+      description="直接编辑节点、策略组和规则。更新订阅会刷新节点，保留手改的分组和规则。"
       :class="fileEditorFullscreen ? 'w-[95vw] max-w-[95vw] max-h-[94vh] overflow-hidden' : 'max-w-2xl overflow-hidden'"
     >
-      <div class="space-y-3">
+      <div v-if="fileLoading" class="py-12 text-center text-sm">正在加载配置…</div>
+      <p v-else-if="!fileRevision" class="text-sm text-destructive">{{ fileEditorError }}</p>
+      <div v-else class="space-y-3">
         <div :class="fileEditorError ? 'rounded-lg ring-2 ring-destructive/40' : ''">
           <YamlEditor
             v-model="fileEditorContent"
@@ -1053,7 +1098,7 @@ onBeforeUnmount(() => {
         <p v-if="fileEditorError" class="text-xs text-destructive">{{ fileEditorError }}</p>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="hidden md:inline text-xs text-muted-foreground">
-            Tab 缩进 · 保存后自动校验并热重载内核
+            回车自动缩进和续写列表 · Tab 缩进
           </span>
           <div class="flex items-center gap-2">
             <Button variant="outline" @click="fileEditorOpen = false">取消</Button>

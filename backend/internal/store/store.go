@@ -31,6 +31,9 @@ const (
 
 // Profile represents a remote subscription or local/pasted node profile.
 type Profile struct {
+	FileOverrides  string            `json:"fileOverrides,omitempty"`
+	PrependRules   []string          `json:"prependRules,omitempty"`
+	AppendRules    []string          `json:"appendRules,omitempty"`
 	ID             string            `json:"id"`
 	Name           string            `json:"name"`
 	Description    string            `json:"description,omitempty"`

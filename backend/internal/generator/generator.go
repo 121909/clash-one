@@ -70,6 +70,51 @@ var regionalSpecs = []regionSpec{
 // GenerateConfig produces the final mihomo config.yaml bytes from the active profile
 // (or a clean standby config when profile is nil) and global settings.
 func GenerateConfig(profile *store.Profile, settings store.Settings, controllerAddr string) ([]byte, error) {
+	cfg, err := profileConfig(profile)
+	if err != nil {
+		return nil, err
+	}
+	applyRuntimeSettings(cfg, settings, controllerAddr)
+	return marshalConfig(cfg)
+}
+
+func profileConfig(profile *store.Profile) (map[string]any, error) {
+	cfg, err := baseConfig(profile)
+	if err != nil {
+		return nil, err
+	}
+	if profile != nil && len(profile.PrependRules)+len(profile.AppendRules) > 0 {
+		view, err := ruleView(cfg, profile)
+		if err != nil {
+			return nil, err
+		}
+		cfg["rules"] = view.Rules
+	}
+	return cfg, nil
+}
+
+func baseConfig(profile *store.Profile) (map[string]any, error) {
+	cfg, err := sourceConfig(profile)
+	if err != nil {
+		return nil, err
+	}
+	if profile != nil && profile.FileOverrides != "" {
+		var edits map[string]any
+		if err := yaml.Unmarshal([]byte(profile.FileOverrides), &edits); err != nil {
+			return nil, err
+		}
+		for key, value := range edits {
+			if value == nil {
+				delete(cfg, key)
+			} else {
+				cfg[key] = value
+			}
+		}
+	}
+	return cfg, nil
+}
+
+func sourceConfig(profile *store.Profile) (map[string]any, error) {
 	var cfg map[string]any
 
 	if profile != nil && profile.RawContent != "" {
@@ -99,8 +144,10 @@ func GenerateConfig(profile *store.Profile, settings store.Settings, controllerA
 		cfg = buildTemplateConfig(nil, store.TemplateACL4SSR)
 	}
 
-	applyRuntimeSettings(cfg, settings, controllerAddr)
+	return cfg, nil
+}
 
+func marshalConfig(cfg map[string]any) ([]byte, error) {
 	out, err := yaml.Marshal(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("生成 YAML 失败: %w", err)

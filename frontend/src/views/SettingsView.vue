@@ -271,7 +271,7 @@ onUnmounted(() => {
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3.5 py-2.5">
           <span class="text-xs text-muted-foreground">软件版本</span>
-          <span class="font-mono text-sm font-semibold">Clash One {{ props.status?.appVersion || 'v1.5.4' }}</span>
+          <span class="font-mono text-sm font-semibold">Clash One {{ props.status?.appVersion || 'v1.5.5' }}</span>
         </div>
         <div class="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3.5 py-2.5">
           <span class="text-xs text-muted-foreground">Mihomo 内核版本</span>

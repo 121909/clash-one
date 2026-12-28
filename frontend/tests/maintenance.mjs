@@ -37,3 +37,22 @@ await assert.rejects(readUpdates(new Response('{"ok":false,"error":"已回滚"}\
 await assert.rejects(readUpdates(new Response(JSON.stringify(progress)), () => {}), /连接中断/)
 await assert.rejects(readUpdates(new Response('{"error":"已有任务"}', { status: 409 }), () => {}), /已有任务/)
 console.log('版本边界及进度流测试通过')
+
+const { yamlEnter } = await load('yamlEnter')
+function enter(text, start = text.length, end = start) {
+  const edit = yamlEnter(text, start, end)
+  return text.slice(0, edit.start) + edit.insert + text.slice(edit.end)
+}
+const rule = '    - "MATCH,🐟 漏网之鱼"'
+assert.equal(enter(rule), rule + '\n    - ')
+assert.equal(enter(enter(rule)), rule + '\n    ')
+assert.equal(enter('      port: 36113'), '      port: 36113\n      ')
+assert.equal(enter('    - name: home'), '    - name: home\n      ')
+assert.equal(enter('    - DIRECT'), '    - DIRECT\n    - ')
+assert.equal(enter('  # - comment'), '  # - comment\n  ')
+assert.equal(enter('rules:\n    - DIRECT', 6), 'rules:\n    - \n    - DIRECT')
+assert.equal(enter('rules:'), 'rules:\n  - ')
+assert.equal(enter('  port: 36113', 8), '  port: \n  36113')
+assert.equal(enter('  - DIRECTxyz', 10, 13), '  - DIRECT\n  - ')
+assert.equal(enter('  -12'), '  -12\n  ')
+console.log('YAML 缩进与列表续写测试通过')

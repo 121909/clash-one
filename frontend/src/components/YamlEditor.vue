@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { yamlEnter } from '@/lib/yamlEnter'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, Copy, Maximize2, Minimize2, WrapText } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
@@ -248,7 +249,35 @@ function syncScroll() {
   updateViewportIndicator()
 }
 
+let insertingBreak = false
+
+function handleBeforeInput(event: InputEvent) {
+  if (['insertLineBreak', 'insertParagraph'].includes(event.inputType)) handleEnter(event)
+}
+
+function handleEnter(event: KeyboardEvent | InputEvent) {
+  if (insertingBreak || props.readonly || event.isComposing || !event.cancelable) return
+  const ta = textareaRef.value
+  if (!ta) return
+  const { start, end, insert } = yamlEnter(ta.value, ta.selectionStart, ta.selectionEnd)
+  if (insert === '\n') return
+  event.preventDefault()
+  ta.setSelectionRange(start, end)
+  // Let the browser keep the newline and indent together in the undo history.
+  insertingBreak = true
+  try {
+    if (!document.execCommand?.(insert ? 'insertText' : 'delete', false, insert)) {
+      ta.setRangeText(insert, start, end, 'end')
+      emit('update:modelValue', ta.value)
+    }
+  } finally {
+    insertingBreak = false
+  }
+  nextTick(syncScroll)
+}
+
 function handleKeydown(e: KeyboardEvent) {
+  if (e.key === 'Enter') return handleEnter(e)
   if (props.readonly || e.key !== 'Tab') return
   e.preventDefault()
   const ta = textareaRef.value
@@ -339,6 +368,7 @@ onBeforeUnmount(() => {
           autocapitalize="off"
           @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
           @scroll="syncScroll"
+          @beforeinput="handleBeforeInput"
           @keydown="handleKeydown"
           :class="
             cn(

@@ -18,7 +18,7 @@ import (
 	"mihomo-verge/internal/store"
 )
 
-const AppVersion = "v1.5.4"
+const AppVersion = "v1.5.5"
 
 func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request) {
 	st := s.mihomo.GetStatus(r.Context())
@@ -276,21 +276,25 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Name           *string `json:"name"`
-		Description    *string `json:"description"`
-		Type           *string `json:"type"`
-		URL            *string `json:"url"`
-		RawContent     *string `json:"rawContent"`
-		UseTemplate    *bool   `json:"useTemplate"`
-		Template       *string `json:"template"`
-		Prefix         *string `json:"prefix"`
-		UserAgent      *string `json:"userAgent"`
-		HTTPTimeout    *int    `json:"httpTimeout"`
-		UpdateInterval *int    `json:"updateInterval"`
-		UseSystemProxy *bool   `json:"useSystemProxy"`
-		UseCoreProxy   *bool   `json:"useCoreProxy"`
-		AllowInsecure  *bool   `json:"allowInsecure"`
-		AutoUpdate     *bool   `json:"autoUpdate"`
+		Name           *string   `json:"name"`
+		Description    *string   `json:"description"`
+		Type           *string   `json:"type"`
+		URL            *string   `json:"url"`
+		EditedFile     *string   `json:"editedFile"`
+		FileRevision   string    `json:"fileRevision"`
+		PrependRules   *[]string `json:"prependRules"`
+		AppendRules    *[]string `json:"appendRules"`
+		RawContent     *string   `json:"rawContent"`
+		UseTemplate    *bool     `json:"useTemplate"`
+		Template       *string   `json:"template"`
+		Prefix         *string   `json:"prefix"`
+		UserAgent      *string   `json:"userAgent"`
+		HTTPTimeout    *int      `json:"httpTimeout"`
+		UpdateInterval *int      `json:"updateInterval"`
+		UseSystemProxy *bool     `json:"useSystemProxy"`
+		UseCoreProxy   *bool     `json:"useCoreProxy"`
+		AllowInsecure  *bool     `json:"allowInsecure"`
+		AutoUpdate     *bool     `json:"autoUpdate"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求格式错误"})
@@ -298,6 +302,12 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	before := existing
+	if req.PrependRules != nil {
+		existing.PrependRules = *req.PrependRules
+	}
+	if req.AppendRules != nil {
+		existing.AppendRules = *req.AppendRules
+	}
 	if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
 		existing.Name = strings.TrimSpace(*req.Name)
 	}
@@ -361,8 +371,17 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		existing.LastError = ""
 	}
 
+	if req.EditedFile != nil {
+		if err := generator.SaveEditableFile(&existing, *req.EditedFile, req.FileRevision); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+	}
 	if existing.SourceFormat == "merged" {
 		existing.UseTemplate = true
+	}
+	if req.EditedFile == nil && (existing.Template != before.Template || existing.UseTemplate != before.UseTemplate) {
+		existing.FileOverrides = ""
 	}
 	if _, err := s.saveProfile(r.Context(), &before, &existing, false); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
@@ -427,6 +446,24 @@ func (s *Server) handleProfileYAML(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.store.GetProfile(id)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "配置不存在"})
+		return
+	}
+	if r.URL.Query().Get("file") == "1" {
+		data, revision, err := generator.EditableFile(&p)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"yaml": string(data), "revision": revision})
+		return
+	}
+	if r.URL.Query().Get("rules") == "1" {
+		view, err := generator.ProfileRules(&p)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
 		return
 	}
 	yml, err := generator.GenerateConfig(&p, s.store.GetSettings(), s.mihomo.ControllerAddr())

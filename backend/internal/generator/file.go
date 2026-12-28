@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -18,28 +19,94 @@ func EditableFile(p *store.Profile) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	for _, key := range managedKeys {
+		delete(cfg, key)
+	}
 	data, err := marshalConfig(cfg)
+	if err == nil && len(p.FileComments) > 0 {
+		data, err = applyComments(data, p.FileComments)
+	}
 	return data, fmt.Sprintf("%x", sha256.Sum256(data)), err
 }
 
-// Keep unchanged custom blocks separate so a file round trip never applies them twice.
-// A block edited in place becomes part of the file in its exact new position.
-func detachBlock(rows []any, start int, block *[]string) []any {
-	n := len(*block)
-	if n == 0 {
-		return rows
+// These fields are replaced or removed by applyRuntimeSettings, regardless of source.
+var managedKeys = []string{"mixed-port", "allow-lan", "ipv6", "mode", "log-level", "unified-delay", "tcp-concurrent", "external-controller", "secret", "find-process-mode", "global-client-fingerprint", "geodata-mode", "geo-auto-update", "geox-url", "profile", "tun"}
+
+// Split at the first catch-all. Never guess which rules belong to a custom
+// block if both the block and its boundary have changed ambiguously.
+func splitRules(next *store.Profile, old, doc map[string]any) error {
+	rows, ok := doc["rules"].([]any)
+	if !ok {
+		if _, present := doc["rules"]; present {
+			return fmt.Errorf("rules 必须为列表")
+		}
+		if len(next.PrependRules)+len(next.AppendRules) > 0 {
+			return fmt.Errorf("请保留 rules，或先在「编辑规则」中清空自定义规则")
+		}
+		return nil
 	}
-	if start < 0 || start+n > len(rows) {
-		*block = nil
-		return rows
-	}
-	for i, r := range *block {
-		if rows[start+i] != strings.TrimSpace(r) {
-			*block = nil
-			return rows
+	for i, row := range rows {
+		if _, ok := row.(string); !ok {
+			return fmt.Errorf("第 %d 条规则必须是字符串", i+1)
 		}
 	}
-	return append(rows[:start], rows[start+n:]...)
+	before, after := len(next.PrependRules), len(next.AppendRules)
+	if before+after == 0 {
+		return nil
+	}
+	ordinary := func(items []any) []any {
+		for i, item := range items {
+			kind, _, _ := strings.Cut(item.(string), ",")
+			if isFallback(kind) {
+				return items[:i]
+			}
+		}
+		return items
+	}
+	prior, _ := old["rules"].([]any)
+	prev, now := ordinary(prior), ordinary(rows)
+	ambiguous := fmt.Errorf("无法区分自定义规则和普通规则，请在「编辑规则」中增删前置或后置规则后再修改文件")
+	if len(prev) < before+after {
+		return ambiguous
+	}
+	if len(now) != len(prev) {
+		// Unchanged edges allow insertions and deletions anywhere in the base.
+		intact := len(now) >= before+after && slices.Equal(prev[:before], now[:before]) && slices.Equal(prev[len(prev)-after:], now[len(now)-after:])
+		if !intact {
+			middle := prev[before : len(prev)-after]
+			if len(middle) == 0 {
+				return ambiguous
+			}
+			pos := -1
+			for i := 0; i+len(middle) <= len(now); i++ {
+				if (before == 0 && i != 0) || (after == 0 && i+len(middle) != len(now)) {
+					continue
+				}
+				if now[i] == middle[0] && slices.Equal(now[i:i+len(middle)], middle) {
+					if pos != -1 {
+						return ambiguous
+					}
+					pos = i
+				}
+			}
+			if pos < 0 {
+				return ambiguous
+			}
+			before, after = pos, len(now)-pos-len(middle)
+		}
+	}
+	block := func(items []any) []string {
+		out := make([]string, len(items))
+		for i, row := range items {
+			out[i] = strings.TrimSpace(row.(string))
+		}
+		return out
+	}
+	next.PrependRules = block(now[:before])
+	next.AppendRules = block(now[len(now)-after:])
+	base := append([]any{}, now[before:len(now)-after]...)
+	doc["rules"] = append(base, rows[len(now):]...)
+	return nil
 }
 
 func SaveEditableFile(p *store.Profile, text, revision string) error {
@@ -61,7 +128,17 @@ func SaveEditableFile(p *store.Profile, text, revision string) error {
 	if dec.Decode(new(any)) != io.EOF {
 		return fmt.Errorf("请只填写一份 YAML 配置")
 	}
+	for _, key := range managedKeys {
+		if _, found := doc[key]; found {
+			return fmt.Errorf("%s 由面板统一管理，不能在文件中设置。请移除此项，端口等参数请在设置页修改", key)
+		}
+	}
+	comments, err := readComments([]byte(text))
+	if err != nil {
+		return err
+	}
 	if reflect.DeepEqual(old, doc) {
+		p.FileComments = comments
 		return nil
 	}
 	parsed, err := parser.ParseContent(text, "")
@@ -69,6 +146,7 @@ func SaveEditableFile(p *store.Profile, text, revision string) error {
 		return fmt.Errorf("请保留有效的 proxies 节点或 proxy-providers")
 	}
 	next := *p
+	next.FileComments = comments
 	if !reflect.DeepEqual(old["proxies"], doc["proxies"]) || !reflect.DeepEqual(old["proxy-providers"], doc["proxy-providers"]) {
 		// Only replace node data. Never copy generated groups or injected rules into the source.
 		source, err := parser.ParseContent(p.RawContent, "")
@@ -97,26 +175,8 @@ func SaveEditableFile(p *store.Profile, text, revision string) error {
 			next.SourceFormat = "clash-yaml"
 		}
 	}
-	if rows, ok := doc["rules"].([]any); ok {
-		rows = detachBlock(rows, 0, &next.PrependRules)
-		at := len(rows)
-		for i, row := range rows {
-			r, ok := row.(string)
-			if !ok {
-				return fmt.Errorf("第 %d 条规则必须是字符串", i+1)
-			}
-			kind, _, _ := strings.Cut(r, ",")
-			if isFallback(kind) {
-				at = i
-				break
-			}
-		}
-		doc["rules"] = detachBlock(rows, at-len(next.AppendRules), &next.AppendRules)
-	} else if _, exists := doc["rules"]; exists {
-		return fmt.Errorf("rules 必须为列表")
-	} else {
-		next.PrependRules = nil
-		next.AppendRules = nil
+	if err := splitRules(&next, old, doc); err != nil {
+		return err
 	}
 
 	// Compare against the unmodified template or provider, normalizing typed Go slices.
@@ -131,6 +191,9 @@ func SaveEditableFile(p *store.Profile, text, revision string) error {
 	var original map[string]any
 	if err = yaml.Unmarshal(raw, &original); err != nil {
 		return err
+	}
+	for _, key := range managedKeys {
+		delete(original, key)
 	}
 	edits := map[string]any{}
 	for key, value := range doc {

@@ -31,35 +31,36 @@ const (
 
 // Profile represents a remote subscription or local/pasted node profile.
 type Profile struct {
-	FileOverrides  string            `json:"fileOverrides,omitempty"`
-	PrependRules   []string          `json:"prependRules,omitempty"`
-	AppendRules    []string          `json:"appendRules,omitempty"`
-	ID             string            `json:"id"`
-	Name           string            `json:"name"`
-	Description    string            `json:"description,omitempty"`
-	Type           string            `json:"type"`               // "remote" | "local"
-	URL            string            `json:"url,omitempty"`      // editable subscription URLs and fixed node links
-	UseTemplate    bool              `json:"useTemplate"`        // whether to wrap nodes with built-in local template
-	Template       string            `json:"template,omitempty"` // "acl4ssr" | "regional-auto"
-	Prefix         string            `json:"prefix,omitempty"`
-	UserAgent      string            `json:"userAgent,omitempty"`
-	HTTPTimeout    int               `json:"httpTimeout,omitempty"` // seconds, 0 = default (25s)
-	UpdateInterval int               `json:"updateInterval"`        // minutes, 0 = manual only
-	UseSystemProxy bool              `json:"useSystemProxy"`
-	UseCoreProxy   bool              `json:"useCoreProxy"`
-	AllowInsecure  bool              `json:"allowInsecure"`
-	AutoUpdate     bool              `json:"autoUpdate"`
-	FixedOnly      bool              `json:"fixedOnly,omitempty"`
-	RawContent     string            `json:"rawContent,omitempty"`
-	SourceFormat   string            `json:"sourceFormat,omitempty"` // "clash-yaml" | "uri-list" | "base64"
-	NodeCount      int               `json:"nodeCount"`
-	UserInfo       *SubscriptionInfo `json:"userInfo,omitempty"`
-	SourceUsage    []SourceUsage     `json:"sourceUsage,omitempty"`
-	LastUpdated    *time.Time        `json:"lastUpdated,omitempty"`
-	LastStatus     string            `json:"lastStatus"` // "idle" | "success" | "error"
-	LastError      string            `json:"lastError,omitempty"`
-	LastDuration   int64             `json:"lastDurationMs,omitempty"`
-	CreatedAt      time.Time         `json:"createdAt"`
+	FileComments   map[string][3]string `json:"fileComments,omitempty"`
+	FileOverrides  string               `json:"fileOverrides,omitempty"`
+	PrependRules   []string             `json:"prependRules,omitempty"`
+	AppendRules    []string             `json:"appendRules,omitempty"`
+	ID             string               `json:"id"`
+	Name           string               `json:"name"`
+	Description    string               `json:"description,omitempty"`
+	Type           string               `json:"type"`               // "remote" | "local"
+	URL            string               `json:"url,omitempty"`      // editable subscription URLs and fixed node links
+	UseTemplate    bool                 `json:"useTemplate"`        // whether to wrap nodes with built-in local template
+	Template       string               `json:"template,omitempty"` // "acl4ssr" | "regional-auto"
+	Prefix         string               `json:"prefix,omitempty"`
+	UserAgent      string               `json:"userAgent,omitempty"`
+	HTTPTimeout    int                  `json:"httpTimeout,omitempty"` // seconds, 0 = default (25s)
+	UpdateInterval int                  `json:"updateInterval"`        // minutes, 0 = manual only
+	UseSystemProxy bool                 `json:"useSystemProxy"`
+	UseCoreProxy   bool                 `json:"useCoreProxy"`
+	AllowInsecure  bool                 `json:"allowInsecure"`
+	AutoUpdate     bool                 `json:"autoUpdate"`
+	FixedOnly      bool                 `json:"fixedOnly,omitempty"`
+	RawContent     string               `json:"rawContent,omitempty"`
+	SourceFormat   string               `json:"sourceFormat,omitempty"` // "clash-yaml" | "uri-list" | "base64"
+	NodeCount      int                  `json:"nodeCount"`
+	UserInfo       *SubscriptionInfo    `json:"userInfo,omitempty"`
+	SourceUsage    []SourceUsage        `json:"sourceUsage,omitempty"`
+	LastUpdated    *time.Time           `json:"lastUpdated,omitempty"`
+	LastStatus     string               `json:"lastStatus"` // "idle" | "success" | "error"
+	LastError      string               `json:"lastError,omitempty"`
+	LastDuration   int64                `json:"lastDurationMs,omitempty"`
+	CreatedAt      time.Time            `json:"createdAt"`
 }
 
 // Settings holds global mihomo runtime settings controlled from the Web UI.

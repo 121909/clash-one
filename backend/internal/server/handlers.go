@@ -18,7 +18,7 @@ import (
 	"mihomo-verge/internal/store"
 )
 
-const AppVersion = "v1.5.5"
+const AppVersion = "v1.5.6"
 
 func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request) {
 	st := s.mihomo.GetStatus(r.Context())
@@ -281,6 +281,7 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		Type           *string   `json:"type"`
 		URL            *string   `json:"url"`
 		EditedFile     *string   `json:"editedFile"`
+		RuleRevision   string    `json:"ruleRevision"`
 		FileRevision   string    `json:"fileRevision"`
 		PrependRules   *[]string `json:"prependRules"`
 		AppendRules    *[]string `json:"appendRules"`
@@ -302,6 +303,17 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	before := existing
+	if req.PrependRules != nil || req.AppendRules != nil {
+		current, err := generator.ProfileRules(&existing)
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		if req.RuleRevision != current.Revision {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "规则或策略已变更，请先复制当前修改，重新打开编辑规则后再保存。"})
+			return
+		}
+	}
 	if req.PrependRules != nil {
 		existing.PrependRules = *req.PrependRules
 	}
@@ -505,9 +517,11 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]bool{"ok": true})
 		return
 	}
-	if incoming.MixedPort > 0 && incoming.MixedPort <= 65535 {
-		cur.MixedPort = incoming.MixedPort
+	if incoming.MixedPort < 1 || incoming.MixedPort > 65535 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "混合端口必须为 1 至 65535 之间的整数"})
+		return
 	}
+	cur.MixedPort = incoming.MixedPort
 	cur.AllowLan = incoming.AllowLan
 	cur.IPv6 = incoming.IPv6
 	if incoming.Mode != "" {

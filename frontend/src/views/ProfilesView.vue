@@ -1081,7 +1081,7 @@ onBeforeUnmount(() => {
     <Dialog
       v-model:open="fileEditorOpen"
       :title="fileEditorProfile ? `编辑文件 - ${fileEditorProfile.name}` : '编辑文件'"
-      description="直接编辑节点、策略组和规则。更新订阅会刷新节点，保留手改的分组和规则。"
+      description="可编辑节点、策略组和规则。端口、模式、TUN 等运行参数请在设置页修改。更新订阅会刷新节点，保留手改的分组和规则。"
       :class="fileEditorFullscreen ? 'w-[95vw] max-w-[95vw] max-h-[94vh] overflow-hidden' : 'max-w-2xl overflow-hidden'"
     >
       <div v-if="fileLoading" class="py-12 text-center text-sm">正在加载配置…</div>

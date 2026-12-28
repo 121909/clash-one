@@ -1,6 +1,8 @@
 package generator
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -9,11 +11,14 @@ import (
 
 // RuleView exposes routing information without returning controller secrets or node credentials.
 type RuleView struct {
-	Rules   []string `json:"rules"`
-	Groups  []string `json:"groups"`
-	Nodes   []string `json:"nodes"`
-	Targets []string `json:"targets"`
-	Source  string   `json:"source"`
+	Revision string   `json:"revision"`
+	Prepend  []string `json:"prependRules"`
+	Append   []string `json:"appendRules"`
+	Rules    []string `json:"rules"`
+	Groups   []string `json:"groups"`
+	Nodes    []string `json:"nodes"`
+	Targets  []string `json:"targets"`
+	Source   string   `json:"source"`
 }
 
 func ProfileRules(p *store.Profile) (RuleView, error) {
@@ -21,7 +26,18 @@ func ProfileRules(p *store.Profile) (RuleView, error) {
 	if err != nil {
 		return RuleView{}, err
 	}
-	return ruleView(cfg, p)
+	v, err := ruleView(cfg, p)
+	if err != nil {
+		return v, err
+	}
+	v.Prepend = append([]string{}, p.PrependRules...)
+	v.Append = append([]string{}, p.AppendRules...)
+	data, err := json.Marshal(v)
+	if err != nil {
+		return v, err
+	}
+	v.Revision = fmt.Sprintf("%x", sha256.Sum256(data))
+	return v, nil
 }
 
 func ruleView(cfg map[string]any, p *store.Profile) (RuleView, error) {

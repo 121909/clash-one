@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"regexp"
@@ -246,17 +247,21 @@ func newer(a, b string) bool {
 }
 
 func latestTag(ctx context.Context, c *http.Client, repo string) string {
+	if tag, err := official.LatestTagWeb(ctx, c, repo); err == nil && stableTag.MatchString(tag) {
+		return tag
+	}
 	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/"+repo+"/releases/latest", nil)
+	req.Header.Set("User-Agent", "Clash-One-Updater")
 	resp, err := c.Do(req)
 	if err != nil {
 		return ""
 	}
 	defer resp.Body.Close()
 	var rel official.Release
-	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&rel) != nil || rel.Draft || rel.Prerelease || !stableTag.MatchString(rel.Tag) {
-		return ""
+	if resp.StatusCode == 200 && json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&rel) == nil && !rel.Draft && !rel.Prerelease && stableTag.MatchString(rel.Tag) {
+		return rel.Tag
 	}
-	return rel.Tag
+	return ""
 }
 
 // Publish an immutable list, keeping a slower check from overwriting a newer result.
@@ -277,6 +282,12 @@ func (r *releases) checkCore(ctx context.Context, c *http.Client) ([]string, err
 		r.published = sequence
 	}
 	return r.versions, nil
+}
+
+func (r *releases) hasCoreCache() bool {
+	r.RLock()
+	defer r.RUnlock()
+	return len(r.versions) > 0
 }
 
 func (r *releases) status(current string) ([]string, string, string) {
@@ -316,16 +327,22 @@ func (s *Server) CheckUpdates(ctx context.Context, started time.Time) {
 			next = now.Add(time.Minute)
 			continue
 		}
-		next = nextCheck(started, now)
 		c := s.updateClient(s.store.GetSettings().DirectUpdates)
 		c.Timeout = 20 * time.Second
-		_, _ = s.releases.checkCore(ctx, c)
+		_, coreErr := s.releases.checkCore(ctx, c)
+		if coreErr != nil {
+			log.Printf("[updates] 后台检查内核版本失败：%v", coreErr)
+		}
 		panel := latestTag(ctx, c, "fluxorb/clash-one")
 		c.CloseIdleConnections()
 		if panel != "" {
 			s.releases.Lock()
 			s.releases.panel = panel
 			s.releases.Unlock()
+		}
+		next = nextCheck(started, now)
+		if coreErr != nil && !s.releases.hasCoreCache() && next.Sub(now) > time.Hour {
+			next = now.Add(time.Hour)
 		}
 	}
 }

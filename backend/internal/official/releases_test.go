@@ -102,6 +102,107 @@ func TestRejectNonELF(t *testing.T) {
 	}
 }
 
+func TestRateLimitWebFallback(t *testing.T) {
+	apiCooldownUntil.Store(0)
+	defer apiCooldownUntil.Store(0)
+	ctx := context.Background()
+	data := "geo-database-bytes"
+	digest := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(data)))
+	apiHits := 0
+	c := Client(0)
+	c.Transport = transport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host == "api.github.com" {
+			apiHits++
+			h := http.Header{
+				"X-RateLimit-Remaining": []string{"0"},
+				"X-RateLimit-Reset":     []string{"1800000000"},
+			}
+			return &http.Response{
+				StatusCode: http.StatusForbidden,
+				Header:     h,
+				Body:       io.NopCloser(strings.NewReader(`{"message":"API rate limit exceeded"}`)),
+			}, nil
+		}
+		switch req.URL.String() {
+		case "https://github.com/MetaCubeX/mihomo/releases/latest":
+			return &http.Response{
+				StatusCode: http.StatusFound,
+				Header:     http.Header{"Location": []string{"https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.36"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+			}, nil
+		case "https://github.com/MetaCubeX/mihomo/releases/expanded_assets/v1.19.36":
+			html := fmt.Sprintf(`<ul><li><a href="/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-amd64-v1-v1.19.36.gz">x</a><span>%s</span></li></ul>`, digest)
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(html))}, nil
+		case "https://github.com/MetaCubeX/mihomo/releases.atom":
+			atom := `<feed><entry><link href="https://github.com/MetaCubeX/mihomo/releases/tag/Prerelease-Alpha"/></entry><entry><link href="https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.36"/></entry><entry><link href="https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35"/></entry></feed>`
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(atom))}, nil
+		case "https://github.com/MetaCubeX/meta-rules-dat/releases/expanded_assets/latest":
+			html := fmt.Sprintf(`<ul><li><a href="/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb">x</a><span>%s</span></li></ul>`, digest)
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(html))}, nil
+		case GeoBase + "GeoLite2-ASN.mmdb":
+			return &http.Response{StatusCode: 200, ContentLength: int64(len(data)), Body: io.NopCloser(strings.NewReader(data))}, nil
+		default:
+			t.Fatalf("unexpected url: %s", req.URL)
+			return nil, nil
+		}
+	})
+
+	versions, err := Versions(ctx, c, "amd64")
+	if err != nil || strings.Join(versions, ",") != "v1.19.36,v1.19.35" {
+		t.Fatalf("unexpected fallback versions: %v %v", versions, err)
+	}
+
+	r, err := Lookup(ctx, c, Geo, "latest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if apiHits != 1 {
+		t.Fatalf("expected cooldown to skip second api.github.com call, got %d hits", apiHits)
+	}
+	dir := t.TempDir()
+	var events []Progress
+	pCtx := WithProgress(ctx, func(p Progress) { events = append(events, p) })
+	if err = r.Database(pCtx, c, "ASN.mmdb", filepath.Join(dir, "ok")); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) == 0 || events[0].Total != int64(len(data)) {
+		t.Fatalf("expected ContentLength progress total, got %+v", events)
+	}
+
+	data = "tampered-bytes"
+	if err = r.Database(ctx, c, "ASN.mmdb", filepath.Join(dir, "bad")); err == nil {
+		t.Fatal("tampered web fallback asset accepted")
+	}
+
+	// Non-github.com redirect host must be rejected.
+	badClient := Client(0)
+	badClient.Transport = transport(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusFound,
+			Header:     http.Header{"Location": []string{"https://evil.example/MetaCubeX/mihomo/releases/tag/v1.19.36"}},
+			Body:       io.NopCloser(strings.NewReader("")),
+		}, nil
+	})
+	if _, err := LatestTagWeb(ctx, badClient, "MetaCubeX/mihomo"); err == nil {
+		t.Fatal("unexpectedly accepted external redirect")
+	}
+}
+
+func TestRateLimitErrorMessage(t *testing.T) {
+	c := Client(0)
+	c.Transport = transport(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusForbidden,
+			Header:     http.Header{"X-RateLimit-Remaining": []string{"0"}},
+			Body:       io.NopCloser(strings.NewReader(`{"message":"API rate limit exceeded"}`)),
+		}, nil
+	})
+	_, err := getResp(context.Background(), c, "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest")
+	if err == nil || !strings.Contains(err.Error(), "配额已用尽") {
+		t.Fatalf("expected rate-limit message, got %v", err)
+	}
+}
+
 // Explicit opt-in for release checks. Never execute the downloaded files.
 func TestLiveOfficialAssets(t *testing.T) {
 	if os.Getenv("CHECK_OFFICIAL_ASSETS") != "1" {

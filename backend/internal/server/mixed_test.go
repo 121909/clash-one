@@ -44,11 +44,12 @@ func TestMixedSourceLifecycle(t *testing.T) {
 	panel := httptest.NewServer(authenticated(s))
 	defer func() { panel.Close() }()
 	type reply struct {
-		Rules   []string
-		OK      bool
-		Profile store.Profile
-		Nodes   []json.RawMessage
-		Error   string
+		Revision string
+		Rules    []string
+		OK       bool
+		Profile  store.Profile
+		Nodes    []json.RawMessage
+		Error    string
 	}
 	call := func(method, path string, payload any) reply {
 		t.Helper()
@@ -112,7 +113,7 @@ func TestMixedSourceLifecycle(t *testing.T) {
 	}
 	const first = "DOMAIN,first.example,DIRECT"
 	const last = "DOMAIN,last.example,REJECT"
-	call("PUT", "/"+remote.ID, map[string]any{"prependRules": []string{first}, "appendRules": []string{last}})
+	call("PUT", "/"+remote.ID, map[string]any{"ruleRevision": call("GET", "/"+remote.ID+"/yaml?rules=1", nil).Revision, "prependRules": []string{first}, "appendRules": []string{last}})
 	// Add another fixed node through the profile editor.
 	list += "\nhttp://192.0.2.7:8080#manual"
 	edited := call("PUT", "/"+remote.ID, map[string]any{"url": list}).Profile
@@ -140,7 +141,7 @@ func TestMixedSourceLifecycle(t *testing.T) {
 	if len(rules) < 4 || rules[0] != first || rules[len(rules)-2] != last || !strings.HasPrefix(rules[len(rules)-1], "MATCH,") {
 		t.Fatal("custom rules lost after restart or refresh")
 	}
-	cleared := call("PUT", "/"+remote.ID, map[string]any{"prependRules": []string{}, "appendRules": []string{}}).Profile
+	cleared := call("PUT", "/"+remote.ID, map[string]any{"ruleRevision": call("GET", "/"+remote.ID+"/yaml?rules=1", nil).Revision, "prependRules": []string{}, "appendRules": []string{}}).Profile
 	if len(cleared.PrependRules)+len(cleared.AppendRules) != 0 || cleared.RawContent != stored.RawContent {
 		t.Fatal("clearing rules changed the snapshot or left overrides")
 	}

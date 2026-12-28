@@ -8,8 +8,9 @@ import { toast } from '@/lib/toast'
 
 const props = defineProps<{ profile: Profile }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
-const before = ref((props.profile.prependRules ?? []).join('\n'))
-const after = ref((props.profile.appendRules ?? []).join('\n'))
+const before = ref('')
+const after = ref('')
+const initial = ref({ before: '', after: '', revision: '' })
 const kind = ref<keyof typeof types>('DOMAIN-SUFFIX')
 const value = ref('')
 const target = ref('DIRECT')
@@ -35,12 +36,14 @@ const types = {
 const error = ref('')
 const saving = ref(false)
 const lines = (text: string) => text.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
-const changed = computed(() => before.value !== (props.profile.prependRules ?? []).join('\n')
-  || after.value !== (props.profile.appendRules ?? []).join('\n'))
+const changed = computed(() => before.value !== initial.value.before || after.value !== initial.value.after)
 
 onMounted(async () => {
   try {
     const data = await api.getProfileRules(props.profile.id)
+    before.value = data.prependRules.join('\n')
+    after.value = data.appendRules.join('\n')
+    initial.value = { before: before.value, after: after.value, revision: data.revision }
     groups.value = data.groups
     targets.value = data.nodes
   } catch (e: any) {
@@ -66,7 +69,7 @@ async function save() {
   saving.value = true
   error.value = ''
   try {
-    await api.updateProfile(props.profile.id, { prependRules: lines(before.value), appendRules: lines(after.value) })
+    await api.updateProfile(props.profile.id, { ruleRevision: initial.value.revision, prependRules: lines(before.value), appendRules: lines(after.value) })
     toast.success('规则已保存')
     emit('saved')
   } catch (e: any) {
@@ -80,7 +83,7 @@ async function save() {
 <template>
   <Dialog :open="true" :title="'编辑规则 · ' + profile.name" description="仅用于此配置，更新订阅后保留。每行一条，可直接粘贴、调整顺序或删除。"
     @update:open="open => { if (!open && !saving) emit('close') }">
-    <fieldset class="space-y-4 min-w-0" :disabled="saving">
+    <fieldset class="space-y-4 min-w-0" :disabled="loading || saving || !initial.revision">
       <div class="rounded-lg border bg-muted/30 p-3 space-y-3">
         <div class="grid gap-2 sm:grid-cols-[1.6fr_1fr_1.3fr]">
           <label>规则类型

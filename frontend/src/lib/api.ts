@@ -239,7 +239,7 @@ export const api = {
       '/api/profiles',
       { method: 'POST', body: JSON.stringify(payload) }
     ),
-  updateProfile: (id: string, payload: Partial<Profile> & { editedFile?: string; fileRevision?: string }) =>
+  updateProfile: (id: string, payload: Partial<Profile> & { ruleRevision?: string; editedFile?: string; fileRevision?: string }) =>
     request<{ profile: Profile; reloadOk: boolean; reloadError?: string }>(`/api/profiles/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -262,7 +262,7 @@ export const api = {
       reloadError?: string
     }>(`/api/profiles/${id}/update`, { method: 'POST' }),
   getProfileFile: (id: string) => request<{ yaml: string; revision: string }>(`/api/profiles/${id}/yaml?file=1`),
-  getProfileRules: (id: string) => request<{ rules: string[]; targets: string[]; groups: string[]; nodes: string[]; source: string }>(`/api/profiles/${id}/yaml?rules=1`),
+  getProfileRules: (id: string) => request<{ revision: string; prependRules: string[]; appendRules: string[]; rules: string[]; targets: string[]; groups: string[]; nodes: string[]; source: string }>(`/api/profiles/${id}/yaml?rules=1`),
   getProfileYaml: (id: string) => request<{ yaml: string }>(`/api/profiles/${id}/yaml`),
 
   // Settings

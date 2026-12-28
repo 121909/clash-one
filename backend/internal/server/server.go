@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io/fs"
+	"log"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 
 	"mihomo-verge/internal/mihomo"
 	"mihomo-verge/internal/store"
+	"mihomo-verge/internal/warp"
 	"mihomo-verge/web"
 )
 
@@ -23,12 +25,16 @@ type Server struct {
 	probes        chan struct{}
 	maintenanceMu sync.Mutex
 	changeMu      sync.Mutex // serialize validation, kernel application and state publication
+	warpMu        sync.Mutex
 	applyConfig   func(context.Context, []byte, bool, func() error) error
 	store         *store.Store
 	mihomo        *mihomo.Manager
 	accounts      *Accounts
 	exitCache     exitCache
 	proxy         *httputil.ReverseProxy
+	warp          *warp.Store
+	registerWarp  func(context.Context, string) (warp.Identity, error)
+	probeWarp     func(context.Context, *warp.Device) (int64, error)
 	mux           *http.ServeMux
 }
 
@@ -57,6 +63,10 @@ func New(st *store.Store, mgr *mihomo.Manager, accounts *Accounts) *Server {
 		req.Host = target.Host
 	}
 
+	warpStore, warpErr := warp.Open(st.DataDir())
+	if warpErr != nil {
+		log.Printf("[warp] 读取设备状态失败: %v", warpErr)
+	}
 	s := &Server{
 		probes:      make(chan struct{}, 8),
 		applyConfig: mgr.ApplyCandidate,
@@ -64,8 +74,13 @@ func New(st *store.Store, mgr *mihomo.Manager, accounts *Accounts) *Server {
 		mihomo:      mgr,
 		accounts:    accounts,
 		proxy:       rp,
+		warp:        warpStore,
 		mux:         http.NewServeMux(),
 	}
+	s.registerWarp = func(ctx context.Context, name string) (warp.Identity, error) {
+		return warp.RegisterWithClient(ctx, http.DefaultClient, warp.APIBase, name)
+	}
+	s.probeWarp = s.defaultProbeWarp
 	rp.ModifyResponse = func(res *http.Response) error {
 		if res.StatusCode < 300 && (res.Request.Method == "PUT" || res.Request.Method == "PATCH") {
 			s.exitCache.invalidate()
@@ -97,6 +112,12 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/system/geo-update", s.requireAuth(s.handleMaintenance))
 	s.mux.HandleFunc("POST /api/system/core-versions", s.requireAuth(s.handleMaintenance))
 	s.mux.HandleFunc("POST /api/system/core-update", s.requireAuth(s.handleMaintenance))
+	s.mux.HandleFunc("GET /api/system/warp", s.requireAuth(s.handleWarpStatus))
+	s.mux.HandleFunc("POST /api/system/warp/enable", s.requireAuth(s.handleWarpEnable))
+	s.mux.HandleFunc("POST /api/system/warp/disable", s.requireAuth(s.handleWarpDisable))
+	s.mux.HandleFunc("POST /api/system/warp/test", s.requireAuth(s.handleWarpTest))
+	s.mux.HandleFunc("POST /api/system/warp/re-enroll", s.requireAuth(s.handleWarpReEnroll))
+	s.mux.HandleFunc("DELETE /api/system/warp", s.requireAuth(s.handleWarpDelete))
 
 	// Profiles
 	s.mux.HandleFunc("GET /api/profiles", s.requireAuth(s.handleListProfiles))

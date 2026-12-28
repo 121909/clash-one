@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,5 +50,31 @@ func TestEditableFileSingleNode(t *testing.T) {
 				t.Fatalf("missing or duplicated %s", s)
 			}
 		}
+	}
+}
+
+func TestEditableFileMinimalTemplate(t *testing.T) {
+	p := store.Profile{RawContent: minimalTestNodes, UseTemplate: true, Template: store.TemplateMinimal, AppendRules: []string{"DOMAIN,last.example,REJECT"}}
+	data, rev, err := EditableFile(&p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const editedRule = "DOMAIN,local.example,DIRECT"
+	edited := strings.Replace(string(data), "GEOSITE,private,DIRECT", editedRule, 1)
+	if err := SaveEditableFile(&p, edited, rev); err != nil {
+		t.Fatal(err)
+	}
+	view, err := ProfileRules(&p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(view.Groups, []string{"🚀 节点选择"}) || !slices.Equal(view.Nodes, []string{"node-b", "node-a"}) {
+		t.Fatalf("unexpected groups or nodes: %+v", view)
+	}
+	want := buildMinimalRules(true)
+	want[0] = editedRule
+	want = slices.Insert(want, len(want)-1, "DOMAIN,last.example,REJECT")
+	if !slices.Equal(view.Rules, want) || p.RawContent != minimalTestNodes || len(p.AppendRules) != 1 {
+		t.Fatalf("unexpected rules after saving: %q", view.Rules)
 	}
 }

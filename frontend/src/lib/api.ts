@@ -5,7 +5,13 @@ export interface SubscriptionInfo {
   expire: number
 }
 
-export type ProfileTemplate = 'acl4ssr' | 'regional-auto'
+export type ProfileTemplate =
+  | 'acl4ssr'
+  | 'regional-auto'
+  | 'minimal'
+  | 'minimal-fallback'
+  | 'minimal-load-balance'
+  | 'minimal-random'
 
 export interface Profile {
   fileOverrides?: string
@@ -55,6 +61,24 @@ export interface Settings {
   tcpConcurrent: boolean
   fakeIp: boolean
   controllerSecret: string
+}
+
+export interface WarpDeviceStatus {
+  name: string
+  ip: string
+  ipv6: string
+  server: string
+  port: number
+  network: 'h3' | 'h2'
+  createdAt: string
+  lastTestAt?: string
+  lastDelayMs?: number
+  lastError?: string
+}
+
+export interface WarpStatus {
+  enabled: boolean
+  device: WarpDeviceStatus | null
 }
 
 export interface Maintenance {
@@ -175,6 +199,12 @@ export const api = {
   systemStatus: () => request<SystemStatus>('/api/system/status'),
   reloadCore: () => request<{ ok: boolean; message?: string; error?: string; durationMs: number }>('/api/system/reload', { method: 'POST' }),
   restartCore: () => request<{ ok: boolean; message?: string; error?: string }>('/api/system/restart', { method: 'POST' }),
+  warpStatus: () => request<WarpStatus>('/api/system/warp'),
+  enableWarp: () => request<{ ok: boolean; status: WarpStatus; message?: string }>('/api/system/warp/enable', { method: 'POST' }),
+  disableWarp: () => request<{ ok: boolean; status: WarpStatus; message?: string }>('/api/system/warp/disable', { method: 'POST' }),
+  testWarp: () => request<{ ok: boolean; status: WarpStatus; message?: string }>('/api/system/warp/test', { method: 'POST' }),
+  reenrollWarp: () => request<{ ok: boolean; status: WarpStatus; message?: string }>('/api/system/warp/re-enroll', { method: 'POST' }),
+  deleteWarp: () => request<{ ok: boolean; status: WarpStatus; message?: string }>('/api/system/warp', { method: 'DELETE' }),
   maintenance: () => request<Maintenance>('/api/system/maintenance'),
   maintain: (action: 'core-versions' | 'core-update' | 'geo-update', options: {
     direct: boolean; name?: string; version?: string; restore?: boolean

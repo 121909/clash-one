@@ -1,11 +1,18 @@
 package generator
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
 	"mihomo-verge/internal/store"
 )
+
+const minimalTestNodes = `proxies:
+  - {name: node-b, type: socks5, server: 192.0.2.2, port: 1080}
+  - {name: node-a, type: socks5, server: 192.0.2.1, port: 1080}
+`
 
 func TestGeoUpdateSources(t *testing.T) {
 	const subscription = "proxies:\n  - {name: test, type: http, server: example.org, port: 80}\nrules: ['MATCH,DIRECT']\ngeox-url: {geoip: old}"
@@ -107,5 +114,91 @@ func TestGenerateConfigRegionalAutoTemplate(t *testing.T) {
 		if strings.Contains(s, forbidden) {
 			t.Errorf("expected regional YAML NOT to contain empty/misclassified group %q", forbidden)
 		}
+	}
+}
+
+func TestGenerateConfigMinimalTemplate(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw, template, typ, strategy string
+	}{
+		{"fallback", minimalTestNodes, store.TemplateMinimalFallback, "fallback", ""},
+		{"legacy fallback", minimalTestNodes, store.TemplateMinimal, "fallback", ""},
+		{"load balance", minimalTestNodes, store.TemplateMinimalLoadBalance, "load-balance", "round-robin"},
+		{"random compatibility alias", minimalTestNodes, store.TemplateMinimalRandom, "load-balance", "round-robin"},
+		{"fallback without nodes", "", store.TemplateMinimalFallback, "fallback", ""},
+		{"load balance without nodes", "proxy-providers: {}", store.TemplateMinimalLoadBalance, "load-balance", "round-robin"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &store.Profile{RawContent: tc.raw, UseTemplate: true, Template: tc.template}
+			data, err := GenerateConfig(p, store.DefaultSettings(), "127.0.0.1:9090")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc struct {
+				Proxies []struct{ Name string }
+				Groups  []struct {
+					Name, Type, URL string
+					Interval        int
+					Proxies         []string
+					Strategy        string
+					IncludeAll      *bool `yaml:"include-all"`
+				} `yaml:"proxy-groups"`
+				Rules []string
+			}
+			if err := yaml.Unmarshal(data, &doc); err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, proxy := range doc.Proxies {
+				names = append(names, proxy.Name)
+			}
+			wantNodes := []string{"node-b", "node-a"}
+			if tc.raw == "" || tc.raw == "proxy-providers: {}" {
+				wantNodes = nil
+			}
+			if !slices.Equal(names, wantNodes) {
+				t.Fatalf("proxies = %q, want %q", names, wantNodes)
+			}
+			if len(doc.Groups) != 1 {
+				t.Fatalf("expected exactly one group, got %+v", doc.Groups)
+			}
+			group := doc.Groups[0]
+			wantMembers := []string{"node-b", "node-a"}
+			if tc.raw == "" || tc.raw == "proxy-providers: {}" {
+				wantMembers = []string{"DIRECT"}
+			}
+			if group.Name != "🚀 节点选择" || group.Type != tc.typ || group.IncludeAll != nil || !slices.Equal(group.Proxies, wantMembers) {
+				t.Errorf("unexpected minimal group: %+v", group)
+			}
+			if group.URL != "https://www.gstatic.com/generate_204" || group.Interval != 300 || group.Strategy != tc.strategy {
+				t.Errorf("unexpected health check/strategy: %+v", group)
+			}
+			if !slices.Equal(doc.Rules, buildMinimalRules(true)) || !slices.Contains(doc.Rules, "MATCH,🚀 节点选择") {
+				t.Fatalf("unexpected minimal rules: %q", doc.Rules)
+			}
+			for _, rule := range doc.Rules {
+				if strings.Contains(rule, "🎯 全球直连") || strings.HasPrefix(rule, "GEOSITE,cn,") || strings.HasPrefix(rule, "GEOIP,cn,") {
+					t.Errorf("unexpected direct rule: %q", rule)
+				}
+			}
+		})
+	}
+}
+
+func TestGenerateConfigMinimalTemplateDisabled(t *testing.T) {
+	for _, tc := range []struct{ name, raw, match string }{
+		{"original YAML", minimalTestNodes + "rules: ['MATCH,DIRECT']\n", "MATCH,DIRECT"},
+		{"node link", "socks5://192.0.2.1:1080#node", "MATCH,🐟 漏网之鱼"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &store.Profile{RawContent: tc.raw, Template: store.TemplateMinimal}
+			data, err := GenerateConfig(p, store.DefaultSettings(), "127.0.0.1:9090")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(data), tc.match) || strings.Contains(string(data), "⚡ 故障转移") {
+				t.Fatal("disabled minimal template changed the original routing")
+			}
+		})
 	}
 }

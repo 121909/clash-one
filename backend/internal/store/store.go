@@ -27,6 +27,13 @@ type SourceUsage struct {
 const (
 	TemplateACL4SSR      = "acl4ssr"       // ACL4SSR 增强版（不按国家分组）
 	TemplateRegionalAuto = "regional-auto" // 全球地区智能分流版（按国家/地区自动测速分组）
+	// TemplateMinimal is the legacy identifier for the minimal failover template.
+	// Keep accepting it so existing profiles continue to generate the same kind of
+	// configuration after the minimal template was split into two variants.
+	TemplateMinimal            = "minimal"
+	TemplateMinimalFallback    = "minimal-fallback"
+	TemplateMinimalLoadBalance = "minimal-load-balance"
+	TemplateMinimalRandom      = "minimal-random" // compatibility alias for clients that called it random
 )
 
 // Profile represents a remote subscription or local/pasted node profile.
@@ -40,7 +47,7 @@ type Profile struct {
 	Type           string            `json:"type"`               // "remote" | "local"
 	URL            string            `json:"url,omitempty"`      // editable subscription URLs and fixed node links
 	UseTemplate    bool              `json:"useTemplate"`        // whether to wrap nodes with built-in local template
-	Template       string            `json:"template,omitempty"` // "acl4ssr" | "regional-auto"
+	Template       string            `json:"template,omitempty"` // "acl4ssr" | "regional-auto" | "minimal-fallback" | "minimal-load-balance"
 	Prefix         string            `json:"prefix,omitempty"`
 	UserAgent      string            `json:"userAgent,omitempty"`
 	HTTPTimeout    int               `json:"httpTimeout,omitempty"` // seconds, 0 = default (25s)

@@ -43,6 +43,18 @@ const TEMPLATE_OPTIONS: Array<{ value: ProfileTemplate; label: string; shortLabe
     shortLabel: '地区智能分流',
     desc: '按地区分组，自动测速并隐藏空分组',
   },
+  {
+    value: 'minimal-fallback',
+    label: '极简故障转移',
+    shortLabel: '极简故障转移',
+    desc: '导入节点组成内层故障转移组，启用 WARP 后再与其组成外层故障转移组',
+  },
+  {
+    value: 'minimal-load-balance',
+    label: '极简负载均衡',
+    shortLabel: '极简负载均衡',
+    desc: '导入节点组成内层负载均衡组，启用 WARP 后再与其组成外层故障转移组',
+  },
 ]
 
 const profiles = ref<Profile[]>([])
@@ -203,7 +215,9 @@ function openEdit(p: Profile) {
   form.url = p.url || ''
   form.rawContent = p.rawContent || ''
   form.useTemplate = p.useTemplate
-  form.template = p.template || 'acl4ssr'
+  form.template = p.template === 'minimal' || p.template === 'minimal-random'
+    ? (p.template === 'minimal-random' ? 'minimal-load-balance' : 'minimal-fallback')
+    : (p.template || 'acl4ssr')
   form.prefix = p.prefix || ''
   form.userAgent = p.userAgent || ''
   form.httpTimeout = p.httpTimeout || 25
@@ -543,7 +557,8 @@ function formatLabel(fmt?: string) {
 function templateBadgeLabel(p: Profile) {
   if (p.fileOverrides) return '自定义配置'
   if (!p.useTemplate && p.sourceFormat === 'clash-yaml') return '原订阅规则'
-  const found = TEMPLATE_OPTIONS.find((t) => t.value === p.template)
+  const template = p.template === 'minimal' ? 'minimal-fallback' : p.template === 'minimal-random' ? 'minimal-load-balance' : p.template
+  const found = TEMPLATE_OPTIONS.find((t) => t.value === template)
   return found ? found.shortLabel : 'ACL4SSR 增强版'
 }
 

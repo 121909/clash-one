@@ -463,10 +463,19 @@ func (s *Server) handleProfileYAML(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
 		}
+		state := s.store.Snapshot()
+		if s.warp != nil && state.ActiveProfileID == p.ID && s.warp.Snapshot().Enabled && generator.IsMinimalTemplate(p.Template) && p.UseTemplate {
+			generator.AddWarpFallbackRuleView(&view)
+		}
 		writeJSON(w, http.StatusOK, view)
 		return
 	}
-	yml, err := generator.GenerateConfig(&p, s.store.GetSettings(), s.mihomo.ControllerAddr())
+	yml, err := s.generateConfig(&p, s.store.GetSettings())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	yml, err = generator.RedactWarp(yml)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return

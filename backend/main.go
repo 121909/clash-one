@@ -10,7 +10,6 @@ import (
 	"syscall"
 	"time"
 
-	"mihomo-verge/internal/generator"
 	"mihomo-verge/internal/mihomo"
 	"mihomo-verge/internal/server"
 	"mihomo-verge/internal/store"
@@ -46,6 +45,7 @@ func main() {
 	}
 	settings := st.GetSettings()
 	mgr.SetSecret(settings.ControllerSecret)
+	srv := server.New(st, mgr, accounts)
 
 	// Generate initial config.yaml before launching mihomo
 	profiles, activeID := st.ListProfiles()
@@ -56,10 +56,10 @@ func main() {
 			break
 		}
 	}
-	yml, err := generator.GenerateConfig(active, settings, controllerAddr)
+	yml, err := srv.GenerateConfig(active, settings)
 	if err != nil {
 		log.Printf("[warn] 生成初始配置失败，回退待机配置: %v", err)
-		yml, _ = generator.GenerateConfig(nil, settings, controllerAddr)
+		yml, _ = srv.GenerateConfig(nil, settings)
 	}
 	if err := mgr.WriteConfig(yml); err != nil {
 		log.Printf("[warn] 写入初始 config.yaml 失败: %v", err)
@@ -67,8 +67,6 @@ func main() {
 
 	// Start mihomo subprocess (non-fatal if binary absent in local dev)
 	_ = mgr.Start()
-
-	srv := server.New(st, mgr, accounts)
 
 	// Background auto-update loop for remote subscriptions with autoUpdate enabled and updateInterval > 0 (minutes)
 	ctx, cancel := context.WithCancel(context.Background())

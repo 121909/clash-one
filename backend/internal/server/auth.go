@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -30,11 +31,13 @@ type session struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
 	remember bool
+	expires  time.Time
 }
 type Accounts struct {
-	mu       sync.Mutex
-	path     string
-	user     credentials
+	mu           sync.Mutex
+	path         string
+	sessionsPath string
+	user         credentials
 	sessions map[string]session
 	attempts int
 	retry    time.Time
@@ -83,7 +86,11 @@ func (a *Accounts) save(name, password string) error {
 }
 
 func OpenAccounts(dir string) (*Accounts, error) {
-	a := &Accounts{path: filepath.Join(dir, "auth.json"), sessions: make(map[string]session)}
+	a := &Accounts{
+		path:         filepath.Join(dir, "auth.json"),
+		sessionsPath: filepath.Join(dir, "sessions.json"),
+		sessions:     make(map[string]session),
+	}
 	data, err := os.ReadFile(a.path)
 	switch {
 	case os.IsNotExist(err):
@@ -95,9 +102,66 @@ func OpenAccounts(dir string) (*Accounts, error) {
 		if json.Unmarshal(data, c) != nil || !validName(c.Username) || len(c.Hash) != 32 || len(c.Salt) != 32 || c.Iterations != 600000 {
 			return nil, errors.New("管理员配置损坏，请删除数据目录中的 auth.json 后重启")
 		}
+		a.loadSessions()
 		return a, nil
 	}
 	return a, nil
+}
+
+type persistedSession struct {
+	Remember bool      `json:"remember"`
+	Expires  time.Time `json:"expires"`
+}
+
+func (a *Accounts) loadSessions() {
+	data, err := os.ReadFile(a.sessionsPath)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			log.Printf("[auth] 读取会话文件失败: %v", err)
+		}
+		return
+	}
+	var stored map[string]persistedSession
+	if json.Unmarshal(data, &stored) != nil {
+		log.Printf("[auth] 会话文件损坏，已忽略")
+		return
+	}
+	now := time.Now()
+	for token, saved := range stored {
+		if token == "" || !saved.Expires.After(now) {
+			continue
+		}
+		ctx, cancel := context.WithDeadline(context.Background(), saved.Expires)
+		a.sessions[token] = session{ctx, cancel, saved.Remember, saved.Expires}
+	}
+}
+
+func (a *Accounts) saveSessions() {
+	if a.sessionsPath == "" {
+		return
+	}
+	stored := make(map[string]persistedSession, len(a.sessions))
+	for token, sess := range a.sessions {
+		if sess.ctx != nil && sess.ctx.Err() == nil {
+			stored[token] = persistedSession{Remember: sess.remember, Expires: sess.expires}
+		}
+	}
+	data, err := json.Marshal(stored)
+	if err != nil {
+		log.Printf("[auth] 序列化会话失败: %v", err)
+		return
+	}
+	f, err := os.CreateTemp(filepath.Dir(a.sessionsPath), ".sessions-*")
+	if err != nil {
+		log.Printf("[auth] 写入会话文件失败: %v", err)
+		return
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(data)
+	closeErr := f.Close()
+	if err != nil || closeErr != nil || os.Rename(f.Name(), a.sessionsPath) != nil {
+		log.Printf("[auth] 保存会话失败")
+	}
 }
 
 func (a *Accounts) current(r *http.Request) (string, session, bool) {
@@ -109,6 +173,9 @@ func (a *Accounts) current(r *http.Request) (string, session, bool) {
 	if !ok || sess.ctx.Err() != nil {
 		return "", session{}, false
 	}
+	if !sess.expires.IsZero() && !time.Now().Before(sess.expires) {
+		return "", session{}, false
+	}
 	return cookie.Value, sess, true
 }
 func (a *Accounts) revoke(keep string) {
@@ -118,6 +185,7 @@ func (a *Accounts) revoke(keep string) {
 			delete(a.sessions, token)
 		}
 	}
+	a.saveSessions()
 }
 func (a *Accounts) issue(w http.ResponseWriter, r *http.Request, remember bool) {
 	for key, v := range a.sessions {
@@ -133,13 +201,15 @@ func (a *Accounts) issue(w http.ResponseWriter, r *http.Request, remember bool) 
 		}
 	}
 	ttl := defaultSessionDays * 24 * time.Hour
-	ctx, cancel := context.WithTimeout(context.Background(), ttl)
+	expires := time.Now().Add(ttl)
+	ctx, cancel := context.WithDeadline(context.Background(), expires)
 	token := randomHex(32)
-	a.sessions[token] = session{ctx, cancel, remember}
+	a.sessions[token] = session{ctx, cancel, remember, expires}
 	cookie := &http.Cookie{Name: "mv_session", Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode}
 	if remember {
 		cookie.MaxAge = int(ttl.Seconds())
 	}
+	a.saveSessions()
 	http.SetCookie(w, cookie)
 }
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -194,6 +264,7 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 		if ok {
 			sess.cancel()
 			delete(a.sessions, key)
+			a.saveSessions()
 		}
 		http.SetCookie(w, &http.Cookie{Name: "mv_session", Path: "/", MaxAge: -1, HttpOnly: true})
 		writeJSON(w, 200, map[string]bool{"ok": true})

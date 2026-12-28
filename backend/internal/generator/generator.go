@@ -15,6 +15,28 @@ import (
 
 var unicodeEscapeRe = regexp.MustCompile(`\\U([0-9A-Fa-f]{8})`)
 
+const (
+	nodeSelectGroupName      = "🚀 节点选择"
+	minimalFallbackGroupName = "⚡ 故障转移"
+)
+
+func isMinimalTemplate(templateName string) bool {
+	switch templateName {
+	case store.TemplateMinimal, store.TemplateMinimalFallback, store.TemplateMinimalLoadBalance, store.TemplateMinimalRandom:
+		return true
+	default:
+		return false
+	}
+}
+
+// IsMinimalTemplate reports whether a profile uses one of the minimal node
+// group variants.
+func IsMinimalTemplate(templateName string) bool { return isMinimalTemplate(templateName) }
+
+func isMinimalLoadBalanceTemplate(templateName string) bool {
+	return templateName == store.TemplateMinimalLoadBalance || templateName == store.TemplateMinimalRandom
+}
+
 // unescapeEmojiYAML converts yaml.v3's \U000xxxxx escapes back to literal UTF-8 emoji
 // so generated config.yaml stays human-readable in YAML preview and editors.
 func unescapeEmojiYAML(b []byte) []byte {
@@ -115,7 +137,10 @@ func baseConfig(profile *store.Profile) (map[string]any, error) {
 }
 
 func sourceConfig(profile *store.Profile) (map[string]any, error) {
-	var cfg map[string]any
+	templateName := store.TemplateACL4SSR
+	if profile != nil && profile.Template != "" && (!isMinimalTemplate(profile.Template) || profile.UseTemplate) {
+		templateName = profile.Template
+	}
 
 	if profile != nil && profile.RawContent != "" {
 		parsed, err := parser.ParseContent(profile.RawContent, profile.Prefix)
@@ -125,26 +150,19 @@ func sourceConfig(profile *store.Profile) (map[string]any, error) {
 
 		if parsed.Format == "clash-yaml" && !profile.UseTemplate && parsed.RawYAML != nil {
 			// Preserve subscription's own proxy-groups and rules
-			cfg = make(map[string]any, len(parsed.RawYAML))
+			cfg := make(map[string]any, len(parsed.RawYAML))
 			for k, v := range parsed.RawYAML {
 				cfg[k] = v
 			}
 			if len(parsed.Proxies) > 0 {
 				cfg["proxies"] = parsed.Proxies
 			}
-		} else {
-			tpl := profile.Template
-			if tpl == "" {
-				tpl = store.TemplateACL4SSR
-			}
-			cfg = buildTemplateConfig(parsed.Proxies, tpl)
+			return cfg, nil
 		}
-	} else {
-		// Standby config so mihomo starts cleanly even before any profile is added
-		cfg = buildTemplateConfig(nil, store.TemplateACL4SSR)
+		return buildTemplateConfig(parsed.Proxies, templateName), nil
 	}
 
-	return cfg, nil
+	return buildTemplateConfig(nil, templateName), nil
 }
 
 func marshalConfig(cfg map[string]any) ([]byte, error) {
@@ -278,29 +296,73 @@ func applyRuntimeSettings(cfg map[string]any, s store.Settings, controllerAddr s
 func buildTemplateConfig(proxies []map[string]any, templateName string) map[string]any {
 	hasRemoteNodes := len(proxies) > 0
 	var groups []map[string]any
+	buildRules := buildNativeRules
 
-	if !hasRemoteNodes {
+	switch {
+	case isMinimalTemplate(templateName):
+		groups = buildMinimalGroups(proxies, templateName)
+		buildRules = buildMinimalRules
+	case !hasRemoteNodes:
 		groups = []map[string]any{
 			{"name": "🚀 节点选择", "type": "select", "proxies": []string{"DIRECT"}},
 			{"name": "🎯 全球直连", "type": "select", "proxies": []string{"DIRECT"}},
 			{"name": "🐟 漏网之鱼", "type": "select", "proxies": []string{"🚀 节点选择", "DIRECT"}},
 		}
-	} else if templateName == store.TemplateRegionalAuto {
+	case templateName == store.TemplateRegionalAuto:
 		groups = buildRegionalAutoGroups(proxies)
-	} else {
+	default:
 		groups = buildACL4SSRGroups()
 	}
 
-	rules := buildNativeRules(hasRemoteNodes)
-
-	outProxies := proxies
-	if outProxies == nil {
-		outProxies = []map[string]any{}
+	if proxies == nil {
+		proxies = []map[string]any{}
 	}
 	return map[string]any{
-		"proxies":      outProxies,
+		"proxies":      proxies,
 		"proxy-groups": groups,
-		"rules":        rules,
+		"rules":        buildRules(hasRemoteNodes),
+	}
+}
+
+func buildMinimalGroups(proxies []map[string]any, templateName string) []map[string]any {
+	names := make([]string, 0, len(proxies))
+	for _, proxy := range proxies {
+		if name, ok := proxy["name"].(string); ok && name != "" && name != warpProxyName {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		names = append(names, "DIRECT")
+	}
+	group := map[string]any{
+		"name":     nodeSelectGroupName,
+		"type":     "fallback",
+		"proxies":  names,
+		"url":      "https://www.gstatic.com/generate_204",
+		"interval": 300,
+	}
+	if isMinimalLoadBalanceTemplate(templateName) {
+		group["type"] = "load-balance"
+		group["strategy"] = "round-robin"
+	}
+	return []map[string]any{group}
+}
+
+func buildMinimalRules(_ bool) []string {
+	return []string{
+		"GEOSITE,private,DIRECT",
+		"GEOIP,lan,DIRECT,no-resolve",
+		"IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
+		"IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+		"IP-CIDR,172.16.0.0/12,DIRECT,no-resolve",
+		"IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
+		"IP-CIDR,100.64.0.0/10,DIRECT,no-resolve",
+		"IP-CIDR,169.254.0.0/16,DIRECT,no-resolve",
+		"IP-CIDR,224.0.0.0/4,DIRECT,no-resolve",
+		"IP-CIDR6,fc00::/7,DIRECT,no-resolve",
+		"IP-CIDR6,fe80::/10,DIRECT,no-resolve",
+		"IP-CIDR6,::1/128,DIRECT,no-resolve",
+		"MATCH," + nodeSelectGroupName,
 	}
 }
 

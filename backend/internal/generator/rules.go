@@ -16,6 +16,42 @@ type RuleView struct {
 	Source  string   `json:"source"`
 }
 
+// AddWarpFallbackRuleView mirrors the extra outer group used by InjectWarp.
+// It keeps the rules editor aligned with the active WARP-aware configuration
+// without exposing any WARP device credentials.
+func AddWarpFallbackRuleView(v *RuleView) {
+	if v == nil {
+		return
+	}
+	hasInner := false
+	for _, group := range v.Groups {
+		if group == nodeSelectGroupName {
+			hasInner = true
+			break
+		}
+	}
+	if !hasInner {
+		return
+	}
+	hasOuter := false
+	for _, group := range v.Groups {
+		if group == minimalFallbackGroupName {
+			hasOuter = true
+			break
+		}
+	}
+	if !hasOuter {
+		v.Groups = append(v.Groups, minimalFallbackGroupName)
+	}
+	for i, rule := range v.Rules {
+		kind, _, _ := strings.Cut(rule, ",")
+		if isFallback(kind) {
+			v.Rules[i] = "MATCH," + minimalFallbackGroupName
+			return
+		}
+	}
+}
+
 func ProfileRules(p *store.Profile) (RuleView, error) {
 	cfg, err := baseConfig(p)
 	if err != nil {
@@ -31,7 +67,10 @@ func ruleView(cfg map[string]any, p *store.Profile) (RuleView, error) {
 	case []string: // Native templates use typed slices. Imported YAML decodes as []any.
 		base = rows
 		v.Source = "ACL4SSR 增强版"
-		if p.Template == store.TemplateRegionalAuto {
+		switch {
+		case isMinimalTemplate(p.Template) && p.UseTemplate:
+			v.Source = "极简模板"
+		case p.Template == store.TemplateRegionalAuto:
 			v.Source = "全球地区智能分流"
 		}
 	case []any:

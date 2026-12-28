@@ -28,11 +28,12 @@
 - **单容器轻量一体**——基于 Alpine Linux，内置官方 Mihomo 内核（默认 `v1.19.36`）与四套 Geo 数据库，原生支持 `linux/amd64` 与 `linux/arm64`，仅需挂载单个 `/config` 目录即可持久化全部数据。
 - **纯本地多协议解析**——支持直接粘贴单条或多条节点链接（VLESS / REALITY、VMess、Trojan、Shadowsocks、Hysteria2、TUIC、SOCKS5、HTTP(S)）、Base64 订阅与 Clash YAML 自动识别，无需借助第三方在线转换网站。
 - **多订阅聚合与流量统计**——支持多机场订阅与固定节点混贴聚合、定时/手动更新与失败保留快照，按机场来源独立展示剩余可用流量、已用额度与到期时间。
-- **内置原生分流模板**——基于 Mihomo 原生 `GEOSITE / GEOIP` 与 `include-all` 动态过滤，提供「ACL4SSR 增强版」与「全球地区智能分流」，涵盖 AI 服务、GitHub、电报、国外媒体、微软、苹果等主流分组；单订阅也支持关闭模板以保留原分流规则。
+- **内置原生分流模板**——「ACL4SSR 增强版」与「全球地区智能分流」基于 Mihomo 原生 `GEOSITE / GEOIP` 与 `include-all` 动态过滤，涵盖 AI 服务、GitHub、电报、国外媒体、微软、苹果等主流分组。也提供「极简故障转移」与「极简负载均衡」两种节点出口模式，导入节点先组成内层代理组，启用 WARP 后再与 WARP 组成外层故障转移组。单订阅支持关闭模板以保留原分流规则。
 - **实时总览与连通性检测**——保留最近 1 小时上传/下载速率、TCP/UDP 连接趋势与内核内存采样；内置常用网站延迟测试、内核 DNS 查询，以及每 30 秒自动检测并支持多源降级（`ipwho.is` → `ip.sb` → `ipinfo.io`）的出口 IP 监控。
 - **内核与 Geo 数据库在线维护**——可在面板内查看并切换 Mihomo 官方稳定版（实时下载进度、SHA-256 校验与失败回滚）；四套 Geo 数据库（`geoip.dat`、`geosite.dat`、`geoip.metadb`、`ASN.mmdb`）支持离线自动恢复、单独/全量更新与定时更新。
 - **安全热重载与在线编辑器**——所有配置变更先经内核校验再落盘热重载，坏订阅或错误配置自动回滚；内置支持行号、YAML 语法高亮、缩略图与全屏模式的在线编辑器。
 - **灵活的网络与透明代理**——提供 HTTP/SOCKS5 混合代理端口、局域网共享（`allow-lan`）、Fake-IP DNS、TCP 并发、IPv6 与 TUN 透明网关模式，支持一键复制其他 Docker 容器代理环境变量。
+- **Cloudflare WARP（MASQUE）一键接入**——在设置页一键注册并启用 WARP，自动生成 MASQUE 出站并默认接管流量。
 - **网页统一认证**——Web 界面为唯一的管理员初始化与修改账号密码入口，无需配置容器环境变量或命令行初始化码；忘记密码时只需删除挂载目录中的 `auth.json` 并重启容器即可重新初始化，不影响已有订阅与节点。
 - **全中文界面与日常监控**——支持浅色与深色主题自动记忆，提供代理节点延迟测速、活跃连接管理、分流规则检索与内核实时日志流。
 
@@ -93,10 +94,12 @@ docker compose up -d
 | `7890` | HTTP / SOCKS5 混合代理 |
 | `./data:/config` | 保存订阅、设置、管理员认证（`auth.json`）、节点选择、内核文件及 Geo 数据库，重建容器时沿用原目录 |
 
+### Cloudflare WARP（MASQUE）
+
+在设置页点击「一键启用 WARP」即可自动向 Cloudflare 注册设备并生成 MASQUE 出站。启用后默认流量优先走 WARP，代理页可以切换节点，设备凭据保存在 `/config/warp/devices.json`（目录 0700、文件 0600）。容器需要访问 `api.cloudflareclient.com` 和 MASQUE 端点，注册遇到 429 限流时面板会提示稍后重试。本功能不接入第三方 fallback 注册服务。
+
 ## 项目信息与致谢
 
 [GitHub](https://github.com/fluxorb/clash-one) · [Docker Hub](https://hub.docker.com/r/fluxorb/clash-one) · [问题反馈](https://github.com/fluxorb/clash-one/issues)
-
-本项目采用 [GPL-3.0](LICENSE) 开源协议，基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 内核；界面交互参考 [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev)，总览监控与在线更新思路参考 [3X-UI](https://github.com/MHSanaei/3x-ui)。项目独立开发，不提供代理节点或订阅服务。
 
 Geo 数据来自 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat)。This product includes GeoLite2 data created by MaxMind, available from [MaxMind](https://www.maxmind.com/).

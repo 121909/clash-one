@@ -8,6 +8,7 @@ import (
 
 	"mihomo-verge/internal/generator"
 	"mihomo-verge/internal/store"
+	"mihomo-verge/internal/warp"
 )
 
 // Callers hold changeMu. A snapshot is private until the final commit.
@@ -21,7 +22,7 @@ func (s *Server) publish(ctx context.Context, next store.AppState, candidate *st
 		}
 	}
 	active := candidate == nil || candidate.ID == next.ActiveProfileID
-	data, err := generator.GenerateConfig(candidate, next.Settings, s.mihomo.ControllerAddr())
+	data, err := s.generateConfig(candidate, next.Settings)
 	if err != nil {
 		return err
 	}
@@ -31,6 +32,35 @@ func (s *Server) publish(ctx context.Context, next store.AppState, candidate *st
 		s.exitCache.invalidate()
 	}
 	return err
+}
+
+func (s *Server) generateConfig(profile *store.Profile, settings store.Settings) ([]byte, error) {
+	if s.warp == nil {
+		return generator.GenerateConfig(profile, settings, s.mihomo.ControllerAddr())
+	}
+	return s.generateConfigForState(profile, settings, s.warp.Snapshot())
+}
+
+func (s *Server) generateConfigForState(profile *store.Profile, settings store.Settings, state warp.State) ([]byte, error) {
+	data, err := generator.GenerateConfig(profile, settings, s.mihomo.ControllerAddr())
+	if err != nil {
+		return nil, err
+	}
+	var device *generator.WarpDevice
+	if state.Device != nil {
+		d := state.Device
+		device = &generator.WarpDevice{Name: d.Name, PrivateKey: d.PrivateKey, PublicKey: d.PublicKey, IP: d.IP, IPv6: d.IPv6, Server: d.Server, Port: d.Port, Network: d.Network}
+	}
+	return generator.InjectWarp(data, state.Enabled, device, profile == nil)
+}
+
+// GenerateConfig is the startup entry point for the same WARP-aware config path used by API changes.
+func (s *Server) GenerateConfig(profile *store.Profile, settings store.Settings) ([]byte, error) {
+	return s.generateConfig(profile, settings)
+}
+
+func warpDeviceFromIdentity(identity warp.Identity, name string) *warp.Device {
+	return &warp.Device{Name: name, PrivateKey: identity.PrivateKey, PublicKey: identity.PublicKey, IP: identity.IP, IPv6: identity.IPv6, Server: warp.DefaultH3Host, Port: warp.DefaultH3Port, Network: "h3", CreatedAt: time.Now().UTC()}
 }
 
 func normalizeSchedule(p *store.Profile) {

@@ -1,7 +1,8 @@
 services:
   clash-one:
     build: .
-    image: fluxorb/clash-one:latest # 国内或备用镜像：ghcr.io/fluxorb/clash-one:latest
+    image: clash-one:local
+    pull_policy: build
     container_name: clash-one
     restart: unless-stopped
     ports:
@@ -11,8 +12,8 @@ services:
       - ./data:/config
     environment:
       - TZ=Asia/Shanghai
-    # 如需开启 TUN 透明代理模式，取消下方注释：
-    # cap_add:
-    #   - NET_ADMIN
-    # devices:
-    #   - /dev/net/tun:/dev/net/tun
+    # TUN 透明代理模式：需要 NET_ADMIN 权限和 /dev/net/tun 设备
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun

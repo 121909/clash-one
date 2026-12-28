@@ -8,7 +8,7 @@ import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Switch from '@/components/ui/Switch.vue'
-import { api, type Settings, type SystemStatus } from '@/lib/api'
+import { api, type Settings, type SystemStatus, type WarpStatus } from '@/lib/api'
 
 const props = defineProps<{ status?: SystemStatus | null }>()
 const emit = defineEmits<{ (e: 'changed'): void }>()
@@ -20,6 +20,8 @@ const maintaining = ref(false)
 const copied = ref(false)
 const portError = ref('')
 const savedSnapshot = ref('')
+const warp = ref<WarpStatus>({ enabled: false, device: null })
+const warpAction = ref('')
 let copyTimer: ReturnType<typeof setTimeout> | null = null
 
 const form = reactive<Settings>({
@@ -60,6 +62,27 @@ async function load() {
   } catch (e: any) {
     toast.error('读取设置失败', { description: e.message })
   }
+}
+
+async function loadWarp() {
+  try { warp.value = await api.warpStatus() } catch (e: any) { toast.error('读取 WARP 状态失败', { description: e.message }) }
+}
+
+async function warpRequest(action: 'enable' | 'disable' | 'test' | 'reenroll' | 'delete') {
+  if ((action === 'reenroll' || action === 'delete') && !window.confirm(action === 'delete' ? '确定删除 WARP 设备及其凭据吗？' : '确定重新注册 WARP 设备吗？')) return
+  warpAction.value = action
+  try {
+    const result = action === 'enable' ? await api.enableWarp()
+      : action === 'disable' ? await api.disableWarp()
+        : action === 'test' ? await api.testWarp()
+          : action === 'reenroll' ? await api.reenrollWarp() : await api.deleteWarp()
+    warp.value = result.status
+    if (result.message) toast.success(result.message)
+    emit('changed')
+  } catch (e: any) {
+    toast.error('WARP 操作失败', { description: e.message })
+    await loadWarp()
+  } finally { warpAction.value = '' }
 }
 
 async function save() {
@@ -138,6 +161,7 @@ function onKeydown(e: KeyboardEvent) {
 
 onMounted(() => {
   load()
+  loadWarp()
   window.addEventListener('keydown', onKeydown)
 })
 onUnmounted(() => {
@@ -250,6 +274,41 @@ onUnmounted(() => {
 
       <!-- Right Column: Account, Core, Updates, Docker Helper -->
       <div class="min-w-0 space-y-5">
+        <Card class="p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-semibold text-base">Cloudflare WARP (MASQUE)</h2>
+              <p class="mt-1 text-xs text-muted-foreground">一键注册 Cloudflare WARP 并自动生成 masque 出站，无需手工密钥</p>
+            </div>
+            <Badge v-if="warp.enabled" variant="secondary" class="text-emerald-600 dark:text-emerald-400">运行中</Badge>
+          </div>
+          <div v-if="warpAction" class="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 class="h-4 w-4 animate-spin" />
+            {{ warpAction === 'enable' ? '注册中、应用配置并探测出口…' : warpAction === 'reenroll' ? '重新注册并探测出口…' : warpAction === 'test' ? '探测中…' : warpAction === 'disable' ? '应用停用配置…' : '删除设备并应用配置…' }}
+          </div>
+          <div v-if="!warp.enabled || !warp.device" class="space-y-3">
+            <p class="text-sm text-muted-foreground">启用后默认流量将优先使用 WARP，代理页也可以随时切换节点。</p>
+            <p v-if="warp.device?.lastError" class="text-xs text-destructive">{{ warp.device.lastError }}</p>
+            <Button :disabled="!!warpAction" @click="warpRequest('enable')"><Loader2 v-if="warpAction" class="h-4 w-4 animate-spin" />一键启用 WARP</Button>
+          </div>
+          <div v-else-if="warp.device" class="space-y-3">
+            <div class="grid gap-2 text-sm sm:grid-cols-2">
+              <div><span class="text-muted-foreground">节点</span><div class="font-medium">{{ warp.device.name }}</div></div>
+              <div><span class="text-muted-foreground">协议</span><div class="font-medium uppercase">{{ warp.device.network }}</div></div>
+              <div><span class="text-muted-foreground">端点</span><div class="font-mono">{{ warp.device.server }}:{{ warp.device.port }}</div></div>
+              <div><span class="text-muted-foreground">IPv4 / IPv6</span><div class="font-mono text-xs break-all">{{ warp.device.ip }} / {{ warp.device.ipv6 }}</div></div>
+            </div>
+            <p v-if="warp.device.lastDelayMs" class="text-xs text-muted-foreground">最近延迟 {{ warp.device.lastDelayMs }}ms<span v-if="warp.device.lastTestAt"> · {{ new Date(warp.device.lastTestAt).toLocaleString() }}</span></p>
+            <p v-if="warp.device.lastError" class="text-xs text-destructive">{{ warp.device.lastError }}</p>
+            <div class="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" :disabled="!!warpAction" @click="warpRequest('test')"><RefreshCw class="h-3.5 w-3.5" />测速</Button>
+              <Button size="sm" variant="secondary" :disabled="!!warpAction" @click="warpRequest('disable')">停用</Button>
+              <Button size="sm" variant="outline" :disabled="!!warpAction" @click="warpRequest('reenroll')">重新注册</Button>
+              <Button size="sm" variant="outline" :disabled="!!warpAction" @click="warpRequest('delete')">删除设备</Button>
+            </div>
+          </div>
+        </Card>
+
         <!-- Account & Password -->
         <AccountSettings />
 

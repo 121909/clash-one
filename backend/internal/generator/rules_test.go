@@ -19,6 +19,7 @@ func TestProfileRuleParity(t *testing.T) {
 		{"local", "socks5://192.0.2.1:1080#home", "", true},
 		{"single", single, store.TemplateACL4SSR, true},
 		{"multi", "socks5://192.0.2.1:1080#a\nsocks5://192.0.2.2:1080#b", store.TemplateRegionalAuto, true},
+		{"minimal", single, store.TemplateMinimal, false},
 		{"original", single, "", false},
 		{"no fallback", single[:len(single)-len("  - MATCH,DIRECT\n")] + "  - DOMAIN,example.org,DIRECT\n", "", false},
 	} {
@@ -47,6 +48,14 @@ func TestProfileRuleParity(t *testing.T) {
 				if tc.native && !custom && !slices.Equal(v.Rules, buildNativeRules(true)) {
 					t.Fatal("incomplete template")
 				}
+				if tc.template == store.TemplateMinimal {
+					if v.Source != "极简模板" {
+						t.Errorf("minimal rule source = %q", v.Source)
+					}
+					if !custom && !slices.Equal(v.Rules, buildMinimalRules(true)) {
+						t.Errorf("incomplete minimal rules: %q", v.Rules)
+					}
+				}
 				if custom {
 					idx := len(v.Rules) - 2
 					if tc.name == "no fallback" {
@@ -63,5 +72,23 @@ func TestProfileRuleParity(t *testing.T) {
 		if _, err := ProfileRules(&store.Profile{RawContent: single, AppendRules: []string{bad}}); err == nil {
 			t.Fatalf("accepted %q", bad)
 		}
+	}
+}
+
+func TestAddWarpFallbackRuleView(t *testing.T) {
+	v := RuleView{
+		Groups: []string{nodeSelectGroupName},
+		Rules:  []string{"GEOSITE,private,DIRECT", "MATCH," + nodeSelectGroupName},
+	}
+	AddWarpFallbackRuleView(&v)
+	if !slices.Equal(v.Groups, []string{nodeSelectGroupName, minimalFallbackGroupName}) {
+		t.Fatalf("groups = %q", v.Groups)
+	}
+	if !slices.Equal(v.Rules, []string{"GEOSITE,private,DIRECT", "MATCH," + minimalFallbackGroupName}) {
+		t.Fatalf("rules = %q", v.Rules)
+	}
+	AddWarpFallbackRuleView(&v)
+	if !slices.Equal(v.Groups, []string{nodeSelectGroupName, minimalFallbackGroupName}) {
+		t.Fatalf("repeated groups = %q", v.Groups)
 	}
 }

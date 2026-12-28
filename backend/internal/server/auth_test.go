@@ -82,11 +82,62 @@ func TestAccountLifecycle(t *testing.T) {
 	if cookie.MaxAge != 0 {
 		t.Fatal("session cookie")
 	}
+	// Sessions survive a process restart and stay revoked after logout.
+	restarted, err := OpenAccounts(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.accounts = restarted
+	statusReq := httptest.NewRequest("GET", "/api/auth/status", nil)
+	statusReq.AddCookie(cookie)
+	statusRes := httptest.NewRecorder()
+	s.Handler().ServeHTTP(statusRes, statusReq)
+	if statusRes.Code != 200 || !strings.Contains(statusRes.Body.String(), `"authenticated":true`) {
+		t.Fatal("session lost after restart", statusRes.Code, statusRes.Body.String())
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", "/api/auth/logout", nil)
+	r.AddCookie(cookie)
+	s.Handler().ServeHTTP(w, r)
+	if w.Code != 200 {
+		t.Fatal("logout", w.Code, w.Body.String())
+	}
+	restarted2, err := OpenAccounts(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.accounts = restarted2
+	statusReq = httptest.NewRequest("GET", "/api/auth/status", nil)
+	statusReq.AddCookie(cookie)
+	statusRes = httptest.NewRecorder()
+	s.Handler().ServeHTTP(statusRes, statusReq)
+	if strings.Contains(statusRes.Body.String(), `"authenticated":true`) {
+		t.Fatal("logged out session restored after restart")
+	}
 	if err := os.Remove(filepath.Join(dir, "auth.json")); err != nil {
 		t.Fatal(err)
 	}
 	reset, err := OpenAccounts(dir)
 	if err != nil || !reset.needsSetup() {
 		t.Fatal("re-init after removing auth.json failed")
+	}
+}
+
+func TestExpiredSessionIgnoredOnRestart(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "auth.json"), []byte(`{"username":"admin","salt":"0123456789abcdef0123456789abcdef","pbkdf2_sha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","iterations":600000}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sessions.json"), []byte(`{"old":{"remember":true,"expires":"2000-01-01T00:00:00Z"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := OpenAccounts(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "/api/auth/status", nil)
+	req.AddCookie(&http.Cookie{Name: "mv_session", Value: "old"})
+	if _, _, ok := a.current(req); ok {
+		t.Fatal("expired session accepted")
 	}
 }
